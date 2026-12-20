@@ -470,8 +470,9 @@ html, body {
 }
 
 .dropzone {
+  position: relative;
   background: var(--bg-surface);
-  border: 1.5px solid var(--border-strong);
+  border: 1.5px dashed var(--border-strong);
   border-radius: 6px;
   padding: 18px 20px;
   display: flex;
@@ -482,12 +483,34 @@ html, body {
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
-.dropzone.is-dragover {
+.dropzone.has-file {
+  border-style: solid;
+  border-color: var(--deep-blue);
+}
+
+.dropzone.is-dragover,
+body.is-file-dragging .mode-form:not([hidden]) .dropzone:first-of-type {
+  border-style: dashed;
   border-color: var(--deep-blue);
   background: var(--saffron-soft);
 }
 
-.dropzone.has-file {
+.dropzone.is-dragover::after {
+  content: "放開以上傳";
+  position: absolute;
+  inset: 6px;
+  border-radius: 4px;
+  background: rgba(255, 240, 204, 0.92);
+  color: var(--deep-blue);
+  font-size: 14px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+body.is-file-dragging .mode-form:not([hidden]) .dropzone {
+  border-style: dashed;
   border-color: var(--deep-blue);
 }
 

@@ -289,6 +289,77 @@ function syncConfigHints() {
   }
 }
 
+function applyDroppedFilesToDropzone(dropzone, incoming) {
+  if (!dropzone || !incoming.length) return;
+  const dropKey = dropzone.dataset.drop;
+  const input = dropzone.querySelector('input[type="file"]');
+  if (!input) return;
+  const allowedExts = parseAcceptedExtensions(input);
+  const validFiles = incoming.filter((f) => hasAcceptedExtension(f, allowedExts));
+  const rejected = incoming.filter((f) => !hasAcceptedExtension(f, allowedExts));
+  if (rejected.length) {
+    showFeedback(`已忽略不支援的檔案格式：${rejected.map((f) => f.name).join('、')}（僅支援 ${allowedExts.join(' / ')}）。`);
+  }
+  if (!validFiles.length) return;
+  if (!input.multiple && validFiles.length > 1) {
+    showFeedback(`此欄位僅支援單一檔案，已選取第一個檔案「${validFiles[0].name}」。`);
+  } else if (!rejected.length) {
+    hideFeedback();
+  }
+  state.droppedFiles.set(dropKey, input.multiple ? validFiles : [validFiles[0]]);
+  state.cloudSelections.delete(dropKey);
+  updateDropzoneDisplay(dropzone);
+  syncFallbackDependentControls();
+  updateCurlPreview();
+}
+
+function setupWindowDragDrop() {
+  let dragDepth = 0;
+  const isFileDrag = (event) => {
+    const types = event.dataTransfer?.types;
+    return Boolean(types && Array.from(types).includes('Files'));
+  };
+
+  window.addEventListener('dragenter', (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    dragDepth += 1;
+    document.body.classList.add('is-file-dragging');
+  });
+
+  window.addEventListener('dragover', (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  });
+
+  window.addEventListener('dragleave', (event) => {
+    if (!isFileDrag(event)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0 || !event.relatedTarget) {
+      dragDepth = 0;
+      document.body.classList.remove('is-file-dragging');
+    }
+  });
+
+  window.addEventListener('drop', (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('is-file-dragging');
+    document.querySelectorAll('.dropzone.is-dragover').forEach((dz) => dz.classList.remove('is-dragover'));
+    if (event.target.closest?.('.dropzone')) return;
+    const incoming = Array.from(event.dataTransfer?.files || []);
+    if (!incoming.length) return;
+    const primaryDropzone = getActiveForm()?.querySelector('.dropzone');
+    if (primaryDropzone) {
+      applyDroppedFilesToDropzone(primaryDropzone, incoming);
+    }
+  });
+}
+
 function setupDropzones() {
   document.querySelectorAll('.dropzone').forEach((dropzone) => {
     const dropKey = dropzone.dataset.drop;
@@ -316,6 +387,9 @@ function setupDropzones() {
 
     dropzone.addEventListener('dragover', (event) => {
       event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = 'copy';
+      }
       dropzone.classList.add('is-dragover');
     });
 
@@ -326,26 +400,10 @@ function setupDropzones() {
 
     dropzone.addEventListener('drop', (event) => {
       event.preventDefault();
+      document.body.classList.remove('is-file-dragging');
       dropzone.classList.remove('is-dragover');
       const incoming = Array.from(event.dataTransfer?.files || []);
-      if (!incoming.length) return;
-      const allowedExts = parseAcceptedExtensions(input);
-      const validFiles = incoming.filter((f) => hasAcceptedExtension(f, allowedExts));
-      const rejected = incoming.filter((f) => !hasAcceptedExtension(f, allowedExts));
-      if (rejected.length) {
-        showFeedback(`已忽略不支援的檔案格式：${rejected.map((f) => f.name).join('、')}（僅支援 ${allowedExts.join(' / ')}）。`);
-      }
-      if (!validFiles.length) return;
-      if (!input.multiple && validFiles.length > 1) {
-        showFeedback(`此欄位僅支援單一檔案，已選取第一個檔案「${validFiles[0].name}」。`);
-      } else if (!rejected.length) {
-        hideFeedback();
-      }
-      state.droppedFiles.set(dropKey, input.multiple ? validFiles : [validFiles[0]]);
-      state.cloudSelections.delete(dropKey);
-      updateDropzoneDisplay(dropzone);
-      syncFallbackDependentControls();
-      updateCurlPreview();
+      applyDroppedFilesToDropzone(dropzone, incoming);
     });
 
     if (clearBtn) {
@@ -1626,6 +1684,7 @@ function setupCloudDialog() {
 
 function init() {
   setupDropzones();
+  setupWindowDragDrop();
   setupCloudDialog();
 
   document.querySelectorAll('.mode-btn').forEach((btn) => {

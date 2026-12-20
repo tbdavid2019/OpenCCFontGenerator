@@ -18,6 +18,8 @@ All notable changes to OpenCC Font Generator will be documented here.
 - **新增按需開啟的完整 Google Fonts 目錄（1,900+ 款）與防封鎖快取（[cloud_fonts.py](src/OpenCCFontGenerator/web/cloud_fonts.py)、[app.py](src/OpenCCFontGenerator/web/app.py)、[config.py](src/OpenCCFontGenerator/web/config.py)）**：
   - Web UI 預設**僅載入精選 20 款**，不會自動向 Google 發送任何請求；僅在使用者點擊彈窗內的「載入完整字庫」時才呼叫 `GET /api/v1/cloud-fonts/full`。
   - 伺服器將完整目錄寫入 `/data/jobs/_cloud_cache/google_fonts_full.json` 快取 **7 天**（Google 異常時自動退回過期快取），並搭配獨立每 IP 限流（6 次/分）；下載字型仍嚴格限定 `raw.githubusercontent.com` HTTPS 白名單與已快取目錄內的 `gf:<slug>` 項目。新增環境變數 `OPENCC_WEB_ENABLE_FULL_GOOGLE_FONTS`（預設 `true`，可設 `false` 全面停用）。
+- **強化拖曳上傳視覺提示與全視窗拖放支援（[styles.css](src/OpenCCFontGenerator/web/static/styles.css)、[app.js](src/OpenCCFontGenerator/web/static/app.js)）**：
+  - 未選檔的 `.dropzone` 改採虛線邊框提示可拖入（選檔後轉實線），拖曳檔案進入時顯示「放開以上傳」覆蓋提示與 `copy` 游標；並新增全視窗 `dragenter`/`dragover`/`drop` 攔截，拖曳至上傳區外也會自動匯入當前模式主字型，避免瀏覽器直接跳轉或下載檔案。
 - **新增極簡原生 `<dialog>` 雲端字庫選擇器（[index.html](src/OpenCCFontGenerator/web/static/index.html)、[styles.css](src/OpenCCFontGenerator/web/static/styles.css)、[app.js](src/OpenCCFontGenerator/web/static/app.js)）**：
   - 於各上傳欄位右側加入單一「雲端字庫」按鈕（主畫面零額外橫幅與贅詞），彈窗支援分類篩選（全部／程式等寬／CJK 簡體／CJK 繁體／西文）、關鍵字搜尋、VF／靜態／容量／快取標籤，並與 cURL 預覽同步；單檔模式選取可變字型時提供字重下拉選單。
 
