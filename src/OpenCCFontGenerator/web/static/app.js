@@ -77,6 +77,10 @@ const STATUS_LABELS = {
 const state = {
   activeMode: 'convert',
   droppedFiles: new Map(),
+  cloudSelections: new Map(), // dropKey -> { entry, weight }
+  cloudCatalog: [],
+  cloudTarget: null, // { dropKey, role, vfOnly }
+  cloudCategory: 'all',
   jobIds: loadStoredJobIds(),
   jobs: [],
   initialJobsLoaded: false,
@@ -146,16 +150,72 @@ function getDropKeyFiles(dropKey, inputEl) {
   return inputEl?.files ? Array.from(inputEl.files) : [];
 }
 
+function hasSlotSelection(dropKey, inputEl) {
+  return state.cloudSelections.has(dropKey) || getDropKeyFiles(dropKey, inputEl).length > 0;
+}
+
+function removeCloudWeightRow(dropzone) {
+  dropzone.querySelector('.cloud-weight-row')?.remove();
+}
+
+function renderCloudWeightRow(dropzone, dropKey, entry, currentWeight) {
+  removeCloudWeightRow(dropzone);
+  if (!entry.variable || dropKey === 'vf-source' || dropKey === 'vf-fallbacks') return;
+  const info = dropzone.querySelector('.dropzone-info');
+  if (!info) return;
+  const row = document.createElement('div');
+  row.className = 'cloud-weight-row';
+  const lbl = document.createElement('span');
+  lbl.textContent = '字重：';
+  const sel = document.createElement('select');
+  sel.setAttribute('aria-label', `${entry.family} 字重`);
+  [
+    [300, 'Light (300)'],
+    [400, 'Regular (400)'],
+    [500, 'Medium (500)'],
+    [600, 'SemiBold (600)'],
+    [700, 'Bold (700)'],
+  ].forEach(([val, text]) => {
+    const opt = document.createElement('option');
+    opt.value = String(val);
+    opt.textContent = text;
+    if (val === currentWeight) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  sel.addEventListener('click', (event) => event.stopPropagation());
+  sel.addEventListener('change', () => {
+    const cur = state.cloudSelections.get(dropKey);
+    if (cur) {
+      cur.weight = Number(sel.value);
+      updateCurlPreview();
+    }
+  });
+  row.append(lbl, sel);
+  info.appendChild(row);
+}
+
 function updateDropzoneDisplay(dropzone) {
   const dropKey = dropzone.dataset.drop;
   const input = dropzone.querySelector('input[type="file"]');
   const label = dropzone.querySelector('.dropzone-info p');
   const clearBtn = dropzone.querySelector('[data-clear]');
+  const cloudSel = state.cloudSelections.get(dropKey);
   const files = getDropKeyFiles(dropKey, input);
 
   if (!label.dataset.defaultText) {
     label.dataset.defaultText = label.textContent;
   }
+
+  if (cloudSel) {
+    const { entry, weight } = cloudSel;
+    dropzone.classList.add('has-file');
+    label.textContent = `雲端字庫：${entry.family}（${entry.variable ? 'VF' : '靜態'} · ${entry.size_mb.toFixed(2)} MB）`;
+    if (clearBtn) clearBtn.hidden = false;
+    renderCloudWeightRow(dropzone, dropKey, entry, weight || 400);
+    return;
+  }
+
+  removeCloudWeightRow(dropzone);
 
   if (files.length === 0) {
     dropzone.classList.remove('has-file');
@@ -190,14 +250,14 @@ function syncFallbackDependentControls() {
     const dropKey = control.dataset.requiresFallback;
     const dropzone = document.querySelector(`.dropzone[data-drop="${dropKey}"]`);
     const input = dropzone?.querySelector('input[type="file"]');
-    const hasFallback = getDropKeyFiles(dropKey, input).length > 0;
+    const hasFallback = hasSlotSelection(dropKey, input);
     control.disabled = !hasFallback;
   });
   document.querySelectorAll('[data-fallback-hint]').forEach((hint) => {
     const dropKey = hint.dataset.fallbackHint;
     const dropzone = document.querySelector(`.dropzone[data-drop="${dropKey}"]`);
     const input = dropzone?.querySelector('input[type="file"]');
-    const hasFallback = getDropKeyFiles(dropKey, input).length > 0;
+    const hasFallback = hasSlotSelection(dropKey, input);
     hint.hidden = hasFallback;
   });
 }
@@ -239,12 +299,13 @@ function setupDropzones() {
 
     // Allow clicking anywhere on the dropzone card body (outside buttons/labels) to pick files
     dropzone.addEventListener('click', (event) => {
-      if (event.target.closest('label, button, input')) return;
+      if (event.target.closest('label, button, input, select, .cloud-weight-row')) return;
       input.click();
     });
 
     input.addEventListener('change', () => {
       state.droppedFiles.delete(dropKey);
+      state.cloudSelections.delete(dropKey);
       updateDropzoneDisplay(dropzone);
       syncFallbackDependentControls();
       updateCurlPreview();
@@ -278,6 +339,7 @@ function setupDropzones() {
         hideFeedback();
       }
       state.droppedFiles.set(dropKey, input.multiple ? validFiles : [validFiles[0]]);
+      state.cloudSelections.delete(dropKey);
       updateDropzoneDisplay(dropzone);
       syncFallbackDependentControls();
       updateCurlPreview();
@@ -287,6 +349,7 @@ function setupDropzones() {
       clearBtn.addEventListener('click', (event) => {
         event.stopPropagation();
         state.droppedFiles.delete(dropKey);
+        state.cloudSelections.delete(dropKey);
         input.value = '';
         updateDropzoneDisplay(dropzone);
         syncFallbackDependentControls();
@@ -498,9 +561,11 @@ function buildFormDataForActiveMode() {
   const fd = new FormData();
 
   if (mode === 'convert') {
-    const srcFiles = getDropKeyFiles('convert-source', form.querySelector('#convert-source-input'));
-    if (!srcFiles.length) throw new Error('請先選擇來源字型檔案。');
-    const fbFiles = getDropKeyFiles('convert-fallback', form.querySelector('#convert-fallback-input'));
+    const srcCloud = state.cloudSelections.get('convert-source');
+    const srcFiles = srcCloud ? [] : getDropKeyFiles('convert-source', form.querySelector('#convert-source-input'));
+    if (!srcCloud && !srcFiles.length) throw new Error('請先選擇來源字型檔案或雲端字庫。');
+    const fbCloud = state.cloudSelections.get('convert-fallback');
+    const fbFiles = fbCloud ? [] : getDropKeyFiles('convert-fallback', form.querySelector('#convert-fallback-input'));
     const jsonInput = form.querySelector('#convert-name-json');
     const jsonFiles = jsonInput?.files?.length ? [jsonInput.files[0]] : [];
     if (jsonFiles.length && jsonFiles[0].size > MAX_NAME_HEADER_JSON_BYTES) {
@@ -508,8 +573,17 @@ function buildFormDataForActiveMode() {
     }
     validateSelectedFilesSize([...srcFiles, ...fbFiles, ...jsonFiles]);
 
-    fd.append('source_font', srcFiles[0]);
-    if (fbFiles.length) fd.append('fallback_font', fbFiles[0]);
+    if (srcCloud) {
+      fd.append('source_cloud_font_id', srcCloud.entry.id);
+      if (srcCloud.entry.variable && srcCloud.weight) fd.append('source_cloud_weight', String(srcCloud.weight));
+    } else {
+      fd.append('source_font', srcFiles[0]);
+    }
+    if (fbCloud) {
+      fd.append('fallback_cloud_font_id', fbCloud.entry.id);
+    } else if (fbFiles.length) {
+      fd.append('fallback_font', fbFiles[0]);
+    }
     if (jsonFiles.length) fd.append('name_header_file', jsonFiles[0]);
 
     appendFormFields(fd, form, ['source_font', 'fallback_font', 'name_header_file']);
@@ -517,19 +591,31 @@ function buildFormDataForActiveMode() {
   }
 
   if (mode === 'rotate90') {
-    const srcFiles = getDropKeyFiles('rotate-source', form.querySelector('#rotate-source-input'));
-    if (!srcFiles.length) throw new Error('請先選擇要旋轉的來源字型檔。');
+    const srcCloud = state.cloudSelections.get('rotate-source');
+    const srcFiles = srcCloud ? [] : getDropKeyFiles('rotate-source', form.querySelector('#rotate-source-input'));
+    if (!srcCloud && !srcFiles.length) throw new Error('請先選擇要旋轉的來源字型或雲端字庫。');
     validateSelectedFilesSize(srcFiles);
-    fd.append('source_font', srcFiles[0]);
+    if (srcCloud) {
+      fd.append('source_cloud_font_id', srcCloud.entry.id);
+      if (srcCloud.entry.variable && srcCloud.weight) fd.append('source_cloud_weight', String(srcCloud.weight));
+    } else {
+      fd.append('source_font', srcFiles[0]);
+    }
     appendFormFields(fd, form, ['source_font']);
     return fd;
   }
 
   if (mode === 'webfont') {
-    const srcFiles = getDropKeyFiles('webfont-source', form.querySelector('#webfont-source-input'));
-    if (!srcFiles.length) throw new Error('請先選擇來源字型檔 (.ttf / .otf)。');
+    const srcCloud = state.cloudSelections.get('webfont-source');
+    const srcFiles = srcCloud ? [] : getDropKeyFiles('webfont-source', form.querySelector('#webfont-source-input'));
+    if (!srcCloud && !srcFiles.length) throw new Error('請先選擇來源字型或雲端字庫。');
     validateSelectedFilesSize(srcFiles);
-    fd.append('source_font', srcFiles[0]);
+    if (srcCloud) {
+      fd.append('source_cloud_font_id', srcCloud.entry.id);
+      if (srcCloud.entry.variable && srcCloud.weight) fd.append('source_cloud_weight', String(srcCloud.weight));
+    } else {
+      fd.append('source_font', srcFiles[0]);
+    }
     appendFormFields(fd, form, ['source_font']);
     return fd;
   }
@@ -547,13 +633,23 @@ function buildFormDataForActiveMode() {
   }
 
   if (mode === 'variable-family') {
-    const srcFiles = getDropKeyFiles('vf-source', form.querySelector('#vf-source-input'));
-    if (!srcFiles.length) throw new Error('請選擇來源 Variable Font 主檔。');
-    const fbFiles = getDropKeyFiles('vf-fallbacks', form.querySelector('#vf-fallbacks-input'));
-    if (!fbFiles.length) throw new Error('可變字型家族模式必須上傳對應字重的備用字型群（多檔或 ZIP）。');
+    const srcCloud = state.cloudSelections.get('vf-source');
+    const srcFiles = srcCloud ? [] : getDropKeyFiles('vf-source', form.querySelector('#vf-source-input'));
+    if (!srcCloud && !srcFiles.length) throw new Error('請選擇來源 Variable Font 主檔或雲端字庫。');
+    const fbCloud = state.cloudSelections.get('vf-fallbacks');
+    const fbFiles = fbCloud ? [] : getDropKeyFiles('vf-fallbacks', form.querySelector('#vf-fallbacks-input'));
+    if (!fbCloud && !fbFiles.length) throw new Error('請上傳備用字重字型群或從雲端字庫選擇 CJK 可變字型。');
     validateSelectedFilesSize([...srcFiles, ...fbFiles]);
-    fd.append('source_font', srcFiles[0]);
-    fbFiles.forEach((f) => fd.append('fallback_files', f));
+    if (srcCloud) {
+      fd.append('source_cloud_font_id', srcCloud.entry.id);
+    } else {
+      fd.append('source_font', srcFiles[0]);
+    }
+    if (fbCloud) {
+      fd.append('fallback_cloud_font_id', fbCloud.entry.id);
+    } else {
+      fbFiles.forEach((f) => fd.append('fallback_files', f));
+    }
 
     const checkedWeights = Array.from(form.querySelectorAll('#vf-weights-grid input:checked')).map((el) => el.value);
     if (checkedWeights.length > 0) {
@@ -587,23 +683,52 @@ function updateCurlPreview() {
   const parts = [`curl -X POST ${quoteShellArg(`${origin}${endpoint}`)}`];
 
   if (mode === 'convert') {
-    const src = getDropKeyFiles('convert-source', form.querySelector('#convert-source-input'));
-    const srcName = src.length ? src[0].name : 'SourceFont.ttf';
-    parts.push(`  -F ${quoteCurlFileArg('source_font', `/path/to/${srcName}`)}`);
-    const fb = getDropKeyFiles('convert-fallback', form.querySelector('#convert-fallback-input'));
-    if (fb.length) parts.push(`  -F ${quoteCurlFileArg('fallback_font', `/path/to/${fb[0].name}`)}`);
+    const srcCloud = state.cloudSelections.get('convert-source');
+    if (srcCloud) {
+      parts.push(`  --form-string ${quoteShellArg(`source_cloud_font_id=${srcCloud.entry.id}`)}`);
+      if (srcCloud.entry.variable && srcCloud.weight) {
+        parts.push(`  --form-string ${quoteShellArg(`source_cloud_weight=${srcCloud.weight}`)}`);
+      }
+    } else {
+      const src = getDropKeyFiles('convert-source', form.querySelector('#convert-source-input'));
+      const srcName = src.length ? src[0].name : 'SourceFont.ttf';
+      parts.push(`  -F ${quoteCurlFileArg('source_font', `/path/to/${srcName}`)}`);
+    }
+    const fbCloud = state.cloudSelections.get('convert-fallback');
+    if (fbCloud) {
+      parts.push(`  --form-string ${quoteShellArg(`fallback_cloud_font_id=${fbCloud.entry.id}`)}`);
+    } else {
+      const fb = getDropKeyFiles('convert-fallback', form.querySelector('#convert-fallback-input'));
+      if (fb.length) parts.push(`  -F ${quoteCurlFileArg('fallback_font', `/path/to/${fb[0].name}`)}`);
+    }
     const jsonInput = form.querySelector('#convert-name-json');
     if (jsonInput?.files?.length) {
       parts.push(`  -F ${quoteCurlFileArg('name_header_file', `/path/to/${jsonInput.files[0].name}`)}`);
     }
   } else if (mode === 'rotate90') {
-    const src = getDropKeyFiles('rotate-source', form.querySelector('#rotate-source-input'));
-    const srcName = src.length ? src[0].name : 'SourceFont.ttf';
-    parts.push(`  -F ${quoteCurlFileArg('source_font', `/path/to/${srcName}`)}`);
+    const srcCloud = state.cloudSelections.get('rotate-source');
+    if (srcCloud) {
+      parts.push(`  --form-string ${quoteShellArg(`source_cloud_font_id=${srcCloud.entry.id}`)}`);
+      if (srcCloud.entry.variable && srcCloud.weight) {
+        parts.push(`  --form-string ${quoteShellArg(`source_cloud_weight=${srcCloud.weight}`)}`);
+      }
+    } else {
+      const src = getDropKeyFiles('rotate-source', form.querySelector('#rotate-source-input'));
+      const srcName = src.length ? src[0].name : 'SourceFont.ttf';
+      parts.push(`  -F ${quoteCurlFileArg('source_font', `/path/to/${srcName}`)}`);
+    }
   } else if (mode === 'webfont') {
-    const src = getDropKeyFiles('webfont-source', form.querySelector('#webfont-source-input'));
-    const srcName = src.length ? src[0].name : 'SourceFont.ttf';
-    parts.push(`  -F ${quoteCurlFileArg('source_font', `/path/to/${srcName}`)}`);
+    const srcCloud = state.cloudSelections.get('webfont-source');
+    if (srcCloud) {
+      parts.push(`  --form-string ${quoteShellArg(`source_cloud_font_id=${srcCloud.entry.id}`)}`);
+      if (srcCloud.entry.variable && srcCloud.weight) {
+        parts.push(`  --form-string ${quoteShellArg(`source_cloud_weight=${srcCloud.weight}`)}`);
+      }
+    } else {
+      const src = getDropKeyFiles('webfont-source', form.querySelector('#webfont-source-input'));
+      const srcName = src.length ? src[0].name : 'SourceFont.ttf';
+      parts.push(`  -F ${quoteCurlFileArg('source_font', `/path/to/${srcName}`)}`);
+    }
   } else if (mode === 'static-family') {
     const srcs = getDropKeyFiles('static-sources', form.querySelector('#static-sources-input'));
     if (srcs.length) {
@@ -616,14 +741,24 @@ function updateCurlPreview() {
       fbs.forEach((f) => parts.push(`  -F ${quoteCurlFileArg('fallback_files', `/path/to/${f.name}`)}`));
     }
   } else if (mode === 'variable-family') {
-    const src = getDropKeyFiles('vf-source', form.querySelector('#vf-source-input'));
-    const srcName = src.length ? src[0].name : 'VariableFont.ttf';
-    parts.push(`  -F ${quoteCurlFileArg('source_font', `/path/to/${srcName}`)}`);
-    const fbs = getDropKeyFiles('vf-fallbacks', form.querySelector('#vf-fallbacks-input'));
-    if (fbs.length) {
-      fbs.forEach((f) => parts.push(`  -F ${quoteCurlFileArg('fallback_files', `/path/to/${f.name}`)}`));
+    const srcCloud = state.cloudSelections.get('vf-source');
+    if (srcCloud) {
+      parts.push(`  --form-string ${quoteShellArg(`source_cloud_font_id=${srcCloud.entry.id}`)}`);
     } else {
-      parts.push('  -F \'fallback_files=@"/path/to/NotoSansTC.zip"\'');
+      const src = getDropKeyFiles('vf-source', form.querySelector('#vf-source-input'));
+      const srcName = src.length ? src[0].name : 'VariableFont.ttf';
+      parts.push(`  -F ${quoteCurlFileArg('source_font', `/path/to/${srcName}`)}`);
+    }
+    const fbCloud = state.cloudSelections.get('vf-fallbacks');
+    if (fbCloud) {
+      parts.push(`  --form-string ${quoteShellArg(`fallback_cloud_font_id=${fbCloud.entry.id}`)}`);
+    } else {
+      const fbs = getDropKeyFiles('vf-fallbacks', form.querySelector('#vf-fallbacks-input'));
+      if (fbs.length) {
+        fbs.forEach((f) => parts.push(`  -F ${quoteCurlFileArg('fallback_files', `/path/to/${f.name}`)}`));
+      } else {
+        parts.push('  -F \'fallback_files=@"/path/to/NotoSansTC.zip"\'');
+      }
     }
     const weights = Array.from(form.querySelectorAll('#vf-weights-grid input:checked')).map((el) => el.value);
     if (weights.length) parts.push(`  --form-string ${quoteShellArg(`weights=${weights.join(',')}`)}`);
@@ -1256,8 +1391,151 @@ async function refreshStatusBanner() {
   }
 }
 
+async function loadCloudCatalog() {
+  try {
+    const resp = await fetch('/api/v1/cloud-fonts');
+    if (!resp.ok) return;
+    const data = await resp.json();
+    state.cloudCatalog = Array.isArray(data.fonts) ? data.fonts : [];
+  } catch {
+    state.cloudCatalog = [];
+  }
+}
+
+function renderCloudFontList() {
+  const listEl = document.getElementById('cloud-font-list');
+  const query = (document.getElementById('cloud-search')?.value || '').trim().toLowerCase();
+  const target = state.cloudTarget;
+  if (!listEl || !target) return;
+
+  const filtered = state.cloudCatalog.filter((entry) => {
+    if (target.role && !entry.roles.includes(target.role)) return false;
+    if (target.vfOnly && !entry.variable) return false;
+    if (state.cloudCategory !== 'all' && entry.category !== state.cloudCategory) return false;
+    if (query) {
+      const hay = `${entry.family} ${entry.note} ${entry.id}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  listEl.innerHTML = '';
+  if (!filtered.length) {
+    const empty = document.createElement('div');
+    empty.className = 'cloud-empty';
+    empty.textContent = state.cloudCatalog.length ? '沒有符合條件的雲端字體' : '無法載入雲端字庫清單';
+    listEl.appendChild(empty);
+    return;
+  }
+
+  filtered.forEach((entry) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cloud-font-item';
+
+    const top = document.createElement('div');
+    top.className = 'cloud-font-item-top';
+    const name = document.createElement('span');
+    name.className = 'cloud-font-name';
+    name.textContent = entry.family;
+    const size = document.createElement('span');
+    size.className = 'cloud-badge';
+    size.textContent = `${entry.size_mb.toFixed(2)} MB`;
+    top.append(name, size);
+
+    const meta = document.createElement('div');
+    meta.className = 'cloud-font-meta';
+    const typeTag = document.createElement('span');
+    typeTag.className = 'cloud-badge';
+    typeTag.textContent = entry.variable ? 'VF' : '靜態';
+    meta.appendChild(typeTag);
+    if (entry.note) {
+      const note = document.createElement('span');
+      note.textContent = entry.note;
+      meta.appendChild(note);
+    }
+    if (entry.cached) {
+      const cached = document.createElement('span');
+      cached.className = 'cloud-badge is-cached';
+      cached.textContent = '已快取';
+      meta.appendChild(cached);
+    }
+
+    btn.append(top, meta);
+    btn.addEventListener('click', () => selectCloudFont(entry));
+    listEl.appendChild(btn);
+  });
+}
+
+async function openCloudDialog(dropKey, role, vfOnly) {
+  const dialog = document.getElementById('cloud-font-dialog');
+  if (!dialog) return;
+  state.cloudTarget = { dropKey, role, vfOnly };
+  state.cloudCategory = role === 'vf-fallback' || role === 'fallback' ? 'cjk-tc' : 'all';
+  document.getElementById('cloud-search').value = '';
+  document.querySelectorAll('.cloud-tab').forEach((tab) => {
+    const active = tab.dataset.cloudCat === state.cloudCategory;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+  await loadCloudCatalog();
+  renderCloudFontList();
+  dialog.showModal();
+}
+
+function selectCloudFont(entry) {
+  const target = state.cloudTarget;
+  const dialog = document.getElementById('cloud-font-dialog');
+  if (!target) return;
+  const dropzone = document.querySelector(`.dropzone[data-drop="${target.dropKey}"]`);
+  const input = dropzone?.querySelector('input[type="file"]');
+  if (input) input.value = '';
+  state.droppedFiles.delete(target.dropKey);
+  state.cloudSelections.set(target.dropKey, { entry, weight: 400 });
+  if (dropzone) updateDropzoneDisplay(dropzone);
+  if (target.dropKey === 'vf-fallbacks') {
+    const prefixEl = document.getElementById('vf-fallback-prefix');
+    if (prefixEl) prefixEl.value = entry.family.replace(/\s+/g, '');
+  }
+  syncFallbackDependentControls();
+  updateCurlPreview();
+  dialog?.close();
+}
+
+function setupCloudDialog() {
+  const dialog = document.getElementById('cloud-font-dialog');
+  if (!dialog) return;
+
+  document.querySelectorAll('[data-cloud-open]').forEach((btn) => {
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      openCloudDialog(btn.dataset.cloudOpen, btn.dataset.cloudRole, btn.dataset.cloudVfOnly === 'true');
+    });
+  });
+
+  document.getElementById('cloud-dialog-close')?.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  document.querySelectorAll('.cloud-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      state.cloudCategory = tab.dataset.cloudCat;
+      document.querySelectorAll('.cloud-tab').forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      renderCloudFontList();
+    });
+  });
+
+  document.getElementById('cloud-search')?.addEventListener('input', renderCloudFontList);
+}
+
 function init() {
   setupDropzones();
+  setupCloudDialog();
 
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchMode(btn.dataset.mode));

@@ -512,6 +512,7 @@ html, body {
 
 .dropzone-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
@@ -536,6 +537,192 @@ html, body {
 .btn-outline:hover {
   background: var(--deep-blue);
   color: #FFFEFA;
+}
+
+.btn-cloud {
+  border-color: var(--border-control);
+  background: var(--bg-subpanel);
+  color: var(--ink-heading);
+  border-width: 1px;
+}
+
+.btn-cloud:hover {
+  border-color: var(--deep-blue);
+  background: var(--saffron-soft);
+  color: var(--deep-blue);
+}
+
+.cloud-weight-row {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.cloud-weight-row select {
+  border: 1px solid var(--border-control);
+  border-radius: 4px;
+  padding: 3px 8px;
+  background: var(--bg-subpanel);
+  color: var(--ink-primary);
+  font-size: 12px;
+}
+
+/* Native Cloud Font Dialog */
+.cloud-dialog {
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 48px));
+  padding: 0;
+  border: 1.5px solid var(--deep-blue);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  overflow: hidden;
+}
+
+.cloud-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.cloud-dialog::backdrop {
+  background: rgba(15, 35, 55, 0.56);
+}
+
+.cloud-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-subpanel);
+}
+
+.cloud-dialog-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-heading);
+}
+
+.cloud-dialog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.cloud-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cloud-tab {
+  appearance: none;
+  border: 1px solid var(--border-control);
+  background: var(--bg-subpanel);
+  color: var(--ink-secondary);
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cloud-tab.is-active {
+  background: var(--saffron);
+  border-color: var(--deep-blue);
+  color: var(--deep-blue);
+  font-weight: 700;
+}
+
+#cloud-search {
+  width: 180px;
+  border: 1px solid var(--border-control);
+  border-radius: 5px;
+  padding: 5px 10px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  background: var(--bg-subpanel);
+  color: var(--ink-primary);
+}
+
+.cloud-font-list {
+  padding: 14px 20px 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.cloud-font-item {
+  appearance: none;
+  text-align: left;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  padding: 11px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.cloud-font-item:hover {
+  border-color: var(--deep-blue);
+  background: var(--saffron-soft);
+}
+
+.cloud-font-item-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cloud-font-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-heading);
+}
+
+.cloud-font-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cloud-badge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--bg-code);
+  color: var(--ink-secondary);
+}
+
+.cloud-badge.is-cached {
+  background: var(--state-ok-bg);
+  color: var(--state-ok);
+}
+
+.cloud-empty {
+  grid-column: 1 / -1;
+  padding: 20px 0;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 13px;
 }
 
 .dropzone:has(input[type="file"]:focus-visible) .btn-outline,
@@ -1398,8 +1585,12 @@ html, body {
   }
   .field-grid-2,
   .field-grid-3,
-  .toggle-grid {
+  .toggle-grid,
+  .cloud-font-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+  #cloud-search {
+    width: 100%;
   }
   .field-box,
   .dropzone,

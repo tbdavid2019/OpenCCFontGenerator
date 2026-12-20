@@ -491,7 +491,7 @@ class JobManager:
         if not self.settings.storage_dir.exists():
             return
         for entry in self.settings.storage_dir.iterdir():
-            if not entry.is_dir():
+            if not entry.is_dir() or entry.name.startswith('_'):
                 continue
             meta_file = entry / 'meta.json'
             if not meta_file.exists():
@@ -537,7 +537,7 @@ class JobManager:
         to_remove: List[Path] = []
         with self._lock:
             for entry in self.settings.storage_dir.iterdir():
-                if not entry.is_dir():
+                if not entry.is_dir() or entry.name.startswith('_'):
                     continue
                 job_id = entry.name
                 if job_id in self._jobs:

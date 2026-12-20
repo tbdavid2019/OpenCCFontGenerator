@@ -474,12 +474,13 @@ python -m OpenCCFontGenerator \
 - **OpenAPI 自動化文件（`/docs` 與 `/redoc`）**：內建 Swagger UI，所有端點皆支援以 `curl` 或任意 HTTP 客戶端呼叫：
   - `GET /healthz`：檢查 `otfccdump` / `otfccbuild` 與 OpenCC `1.4.2` 快取狀態
   - `GET /api/v1/capabilities`：查詢目前伺服器資源限制與並行佇列負載
+  - `GET /api/v1/cloud-fonts`：查詢精選 Google Fonts（OFL）雲端字庫清單與伺服器快取狀態（含 JetBrains Mono、Fira Code、Source Code Pro、Noto Sans/Serif SC/TC、LXGW WenKai TC 等 20 款）
   - `GET /api/v1/preview`：即時依 OpenCC 編譯詞表計算試轉預覽
-  - `POST /api/v1/jobs/convert`：單一字型轉換（含可選備用字型、TTC 索引、JSON 命名、`no_punc`、`force_vertical`、`kobo_mode`、`output_woff2`；API 預設 `no_punc=false`，Web UI 預設勾選）
-  - `POST /api/v1/jobs/rotate90`：90° 直排旋轉（預設 `direction=ccw` 輸出 `_Rotated90CCW`，可選 `cw` 輸出 `_Rotated90`）
-  - `POST /api/v1/jobs/webfont`：WOFF2 + `fonts.css` ZIP 打包
+  - `POST /api/v1/jobs/convert`：單一字型轉換（支援檔案上傳或 `source_cloud_font_id` / `fallback_cloud_font_id` / `source_cloud_weight`，含 TTC 索引、JSON 命名、`no_punc`、`force_vertical`、`kobo_mode`、`output_woff2`；API 預設 `no_punc=false`，Web UI 預設勾選）
+  - `POST /api/v1/jobs/rotate90`：90° 直排旋轉（預設 `direction=ccw` 輸出 `_Rotated90CCW`，可選 `cw` 輸出 `_Rotated90`；支援 `source_cloud_font_id`）
+  - `POST /api/v1/jobs/webfont`：WOFF2 + `fonts.css` ZIP 打包（支援 `source_cloud_font_id`）
   - `POST /api/v1/jobs/static-family`：多字重靜態家族批次（支援多檔或 ZIP 上傳）
-  - `POST /api/v1/jobs/variable-family`：可變字型多字重展開與補字家族批次（支援 `no_punc`、`force_vertical`、`merge_mode`、`fill_charset`、`kobo_mode`、`output_woff2`；備用字型檔名須符合 `{fallback_prefix}-{Weight}.ttf/.otf`）
+  - `POST /api/v1/jobs/variable-family`：可變字型多字重展開與補字家族批次（支援 `source_cloud_font_id` 與 `fallback_cloud_font_id` 自動切分多字重 CJK 備用字型，並支援 `no_punc`、`force_vertical`、`merge_mode`、`fill_charset`、`kobo_mode`、`output_woff2`；手動上傳備用字型檔名須符合 `{fallback_prefix}-{Weight}.ttf/.otf`）
   - `GET /api/v1/jobs?ids=<id1,id2>`：批次查詢任務狀態（最多 30 筆）
   - `GET /api/v1/jobs/{job_id}` / `GET /api/v1/jobs/{job_id}/download` / `GET /api/v1/jobs/{job_id}/artifacts/{filename}` / `DELETE /api/v1/jobs/{job_id}`
 - **公開對外安全防護**：提供單檔上傳上限、單次請求總容量上限、上傳區塊逾時防護、ZIP 壓縮彈 / Zip-Slip 路徑遍歷防護、最大並行 Worker 數、排隊上限、在途磁碟預算檢查、依 IP 滑動視窗速率限制（IPv6 依 `/64` 聚合、支援可信反代 `X-Forwarded-For`）、安全回應標頭（`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`）與自動 TTL 過期清理。

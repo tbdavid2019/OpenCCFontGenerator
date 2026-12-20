@@ -845,6 +845,50 @@ class WebApiTests(unittest.TestCase):
         finally:
             reloaded.shutdown()
 
+    def test_cloud_font_catalog_head_root_and_allowlist(self):
+        from OpenCCFontGenerator.web.cloud_fonts import CloudFontManager
+
+        with TestClient(self.app) as client:
+            head_resp = client.head('/')
+            self.assertEqual(head_resp.status_code, 200)
+
+            cat_resp = client.get('/api/v1/cloud-fonts')
+            self.assertEqual(cat_resp.status_code, 200)
+            fonts = cat_resp.json()['fonts']
+            ids = {item['id'] for item in fonts}
+            self.assertIn('jetbrains-mono-vf', ids)
+            self.assertIn('noto-sans-tc-vf', ids)
+            self.assertIn('noto-sans-sc-vf', ids)
+            self.assertIn('lxgw-wenkai-tc', ids)
+
+            bad_id = client.post(
+                '/api/v1/jobs/webfont',
+                data={'source_cloud_font_id': 'https://evil.example/font.ttf'},
+            )
+            self.assertEqual(bad_id.status_code, 400)
+
+            missing_src = client.post('/api/v1/jobs/convert', data={'config': 's2tw'})
+            self.assertEqual(missing_src.status_code, 400)
+
+        # Materialize from pre-seeded local cache without network access
+        cf_mgr = CloudFontManager(self.settings.storage_dir)
+        cf_mgr.cache_dir.mkdir(parents=True, exist_ok=True)
+        entry = cf_mgr.get_entry('lxgw-wenkai-tc')
+        (cf_mgr.cache_dir / f'{entry.id}.ttf').write_bytes(_build_minimal_ttf_bytes())
+
+        dest_dir = Path(self.tmpdir.name) / 'job_inputs_cf'
+        mat_path, mat_entry = cf_mgr.materialize_font('lxgw-wenkai-tc', dest_dir, required_role='source')
+        self.assertEqual(mat_entry.id, 'lxgw-wenkai-tc')
+        self.assertTrue(mat_path.is_file())
+        self.assertNotEqual(mat_path.resolve(), (cf_mgr.cache_dir / f'{entry.id}.ttf').resolve())
+
+        # JobManager orphan cleanup must preserve _cloud_cache
+        jm = JobManager(self.settings)
+        try:
+            self.assertTrue((cf_mgr.cache_dir / f'{entry.id}.ttf').is_file())
+        finally:
+            jm.shutdown()
+
 
 if __name__ == '__main__':
     unittest.main()

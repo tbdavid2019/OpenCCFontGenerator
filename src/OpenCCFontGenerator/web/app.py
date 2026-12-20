@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 from ..vf_family import WEIGHT_PRESETS
+from .cloud_fonts import CloudFontManager
 from .config import WebSettings
 from .jobs import (
     ARCHIVE_EXTENSIONS,
@@ -40,6 +41,7 @@ from .jobs import (
 from .preview import build_specimen_pairs, preview_convert
 from .rate_limit import SlidingWindowRateLimiter
 from .schemas import (
+    CloudFontCatalogResponse,
     HealthResponse,
     JobResponse,
     ServiceCapabilitiesResponse,
@@ -450,6 +452,7 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     cfg = settings or WebSettings.from_env()
     manager = JobManager(cfg)
+    cloud_fonts = CloudFontManager(cfg.storage_dir)
     limiter = SlidingWindowRateLimiter(cfg.rate_limit_per_min)
     extract_semaphore = anyio.Semaphore(max(1, min(2, cfg.max_concurrent_uploads)))
 
@@ -473,6 +476,7 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
 
     application.state.settings = cfg
     application.state.job_manager = manager
+    application.state.cloud_fonts = cloud_fonts
     application.state.rate_limiter = limiter
 
     # Guard runs inside CORS so 413/429/503 responses still carry CORS headers while running before multipart parsing
@@ -488,12 +492,13 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
     if STATIC_DIR.is_dir():
         application.mount('/static', StaticFiles(directory=str(STATIC_DIR)), name='static')
 
-    @application.get('/', include_in_schema=False)
     def serve_index():
         index_path = STATIC_DIR / 'index.html'
         if not index_path.is_file():
             raise HTTPException(status_code=404, detail='Web UI 靜態檔案尚未建置。')
         return FileResponse(index_path, headers={'Cache-Control': 'no-cache'})
+
+    application.add_api_route('/', serve_index, methods=['GET', 'HEAD'], include_in_schema=False)
 
     root_static_assets = {
         '/favicon.ico': ('favicon.ico', 'image/x-icon'),
@@ -589,6 +594,11 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
             pairs=pairs,
         )
 
+    @application.get('/api/v1/cloud-fonts', response_model=CloudFontCatalogResponse, tags=['Cloud Fonts'])
+    def list_cloud_fonts():
+        """Return curated Google Fonts (OFL) allowlist with current cache status."""
+        return CloudFontCatalogResponse(fonts=cloud_fonts.list_catalog())
+
     @application.post(
         '/api/v1/jobs/convert',
         response_model=JobResponse,
@@ -597,8 +607,11 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
     )
     async def submit_convert_job(
         request: Request,
-        source_font: Annotated[UploadFile, File(description='來源字型檔 (.ttf / .otf / .ttc / .woff2)')],
+        source_font: Annotated[Optional[UploadFile], File(description='來源字型檔 (.ttf / .otf / .ttc / .woff2)')] = None,
+        source_cloud_font_id: Annotated[Optional[str], Form(max_length=64)] = None,
+        source_cloud_weight: Annotated[Optional[int], Form(ge=100, le=900)] = None,
         fallback_font: Annotated[Optional[UploadFile], File(description='選填備用字型檔 (.ttf / .otf / .ttc / .woff2)')] = None,
+        fallback_cloud_font_id: Annotated[Optional[str], Form(max_length=64)] = None,
         name_header_file: Annotated[Optional[UploadFile], File(description='選填進階字型名稱 JSON 設定檔')] = None,
         config: Annotated[ConfigChoice, Form()] = 's2t',
         font_name: Annotated[Optional[str], Form(max_length=120)] = None,
@@ -611,23 +624,48 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
         output_woff2: Annotated[bool, Form()] = False,
         kobo_mode: Annotated[bool, Form()] = False,
     ):
+        has_upload_src = bool(source_font and source_font.filename)
+        clean_src_cloud = source_cloud_font_id.strip() if source_cloud_font_id and source_cloud_font_id.strip() else None
+        clean_fb_cloud = fallback_cloud_font_id.strip() if fallback_cloud_font_id and fallback_cloud_font_id.strip() else None
+        if not has_upload_src and not clean_src_cloud:
+            raise HTTPException(status_code=400, detail='請上傳來源字型檔或從雲端字庫選取。')
+        if clean_src_cloud:
+            cloud_fonts.get_entry(clean_src_cloud, required_role='source')
+        if clean_fb_cloud:
+            cloud_fonts.get_entry(clean_fb_cloud, required_role='fallback')
+
         validated_version = _validate_font_version(font_version)
         release_upload_slot = request.scope.get('opencc_upload_release')
         job_id, job_dir = manager.create_job_dir(already_admitted=release_upload_slot is not None)
         inputs_dir = job_dir / 'inputs'
         try:
             remaining = cfg.max_total_upload_bytes
-            src_path, src_bytes = await save_upload_file_checked(
-                source_font, inputs_dir / 'source', FONT_EXTENSIONS, '來源字型', cfg.max_file_bytes, remaining,
-            )
-            remaining -= src_bytes
+            src_cloud_entry = None
+            if has_upload_src:
+                src_path, src_bytes = await save_upload_file_checked(
+                    source_font, inputs_dir / 'source', FONT_EXTENSIONS, '來源字型', cfg.max_file_bytes, remaining,
+                )
+                remaining -= src_bytes
+            else:
+                src_path, src_cloud_entry = await anyio.to_thread.run_sync(
+                    lambda: cloud_fonts.materialize_font(
+                        clean_src_cloud, inputs_dir / 'source', required_role='source', weight=source_cloud_weight,
+                    )
+                )
 
             fb_path = None
+            fb_cloud_entry = None
             if fallback_font and fallback_font.filename:
                 fb_path, fb_bytes = await save_upload_file_checked(
                     fallback_font, inputs_dir / 'fallback', FONT_EXTENSIONS, '備用字型', cfg.max_file_bytes, remaining,
                 )
                 remaining -= fb_bytes
+            elif clean_fb_cloud:
+                fb_path, fb_cloud_entry = await anyio.to_thread.run_sync(
+                    lambda: cloud_fonts.materialize_font(
+                        clean_fb_cloud, inputs_dir / 'fallback', required_role='fallback', weight=source_cloud_weight,
+                    )
+                )
 
             nh_path = None
             if name_header_file and name_header_file.filename:
@@ -656,7 +694,9 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
             }
             summary = {
                 'source_filename': src_path.name,
+                'source_cloud_font': src_cloud_entry.family if src_cloud_entry else None,
                 'fallback_filename': fb_path.name if fb_path else None,
+                'fallback_cloud_font': fb_cloud_entry.family if fb_cloud_entry else None,
                 'config': config,
                 'merge_mode': merge_mode if fb_path else None,
                 'fill_charset': effective_fill,
@@ -678,19 +718,36 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
     )
     async def submit_rotate90_job(
         request: Request,
-        source_font: Annotated[UploadFile, File(description='來源字型檔 (.ttf / .otf / .ttc)')],
+        source_font: Annotated[Optional[UploadFile], File(description='來源字型檔 (.ttf / .otf / .ttc)')] = None,
+        source_cloud_font_id: Annotated[Optional[str], Form(max_length=64)] = None,
+        source_cloud_weight: Annotated[Optional[int], Form(ge=100, le=900)] = None,
         direction: Annotated[DirectionChoice, Form()] = 'ccw',
         rotate_all: Annotated[bool, Form()] = False,
         ttc_index: Annotated[Optional[int], Form(ge=0)] = None,
         kobo_mode: Annotated[bool, Form()] = False,
     ):
+        has_upload_src = bool(source_font and source_font.filename)
+        clean_src_cloud = source_cloud_font_id.strip() if source_cloud_font_id and source_cloud_font_id.strip() else None
+        if not has_upload_src and not clean_src_cloud:
+            raise HTTPException(status_code=400, detail='請上傳來源字型檔或從雲端字庫選取。')
+        if clean_src_cloud:
+            cloud_fonts.get_entry(clean_src_cloud, required_role='source')
+
         release_upload_slot = request.scope.get('opencc_upload_release')
         job_id, job_dir = manager.create_job_dir(already_admitted=release_upload_slot is not None)
         inputs_dir = job_dir / 'inputs'
         try:
-            src_path, _ = await save_upload_file_checked(
-                source_font, inputs_dir / 'source', ROTATE_EXTENSIONS, '來源字型', cfg.max_file_bytes, cfg.max_total_upload_bytes,
-            )
+            src_cloud_entry = None
+            if has_upload_src:
+                src_path, _ = await save_upload_file_checked(
+                    source_font, inputs_dir / 'source', ROTATE_EXTENSIONS, '來源字型', cfg.max_file_bytes, cfg.max_total_upload_bytes,
+                )
+            else:
+                src_path, src_cloud_entry = await anyio.to_thread.run_sync(
+                    lambda: cloud_fonts.materialize_font(
+                        clean_src_cloud, inputs_dir / 'source', required_role='source', weight=source_cloud_weight,
+                    )
+                )
             spec = {
                 'input_file': str(src_path),
                 'params': {
@@ -702,6 +759,7 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
             }
             summary = {
                 'source_filename': src_path.name,
+                'source_cloud_font': src_cloud_entry.family if src_cloud_entry else None,
                 'direction': direction,
                 'rotate_all': rotate_all,
                 'kobo_mode': kobo_mode,
@@ -719,16 +777,33 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
     )
     async def submit_webfont_job(
         request: Request,
-        source_font: Annotated[UploadFile, File(description='來源字型檔 (.ttf / .otf)')],
+        source_font: Annotated[Optional[UploadFile], File(description='來源字型檔 (.ttf / .otf)')] = None,
+        source_cloud_font_id: Annotated[Optional[str], Form(max_length=64)] = None,
+        source_cloud_weight: Annotated[Optional[int], Form(ge=100, le=900)] = None,
         font_family: Annotated[Optional[str], Form(max_length=120)] = None,
     ):
+        has_upload_src = bool(source_font and source_font.filename)
+        clean_src_cloud = source_cloud_font_id.strip() if source_cloud_font_id and source_cloud_font_id.strip() else None
+        if not has_upload_src and not clean_src_cloud:
+            raise HTTPException(status_code=400, detail='請上傳來源字型檔或從雲端字庫選取。')
+        if clean_src_cloud:
+            cloud_fonts.get_entry(clean_src_cloud, required_role='source')
+
         release_upload_slot = request.scope.get('opencc_upload_release')
         job_id, job_dir = manager.create_job_dir(already_admitted=release_upload_slot is not None)
         inputs_dir = job_dir / 'inputs'
         try:
-            src_path, _ = await save_upload_file_checked(
-                source_font, inputs_dir / 'source', WEBFONT_EXTENSIONS, '來源字型', cfg.max_file_bytes, cfg.max_total_upload_bytes,
-            )
+            src_cloud_entry = None
+            if has_upload_src:
+                src_path, _ = await save_upload_file_checked(
+                    source_font, inputs_dir / 'source', WEBFONT_EXTENSIONS, '來源字型', cfg.max_file_bytes, cfg.max_total_upload_bytes,
+                )
+            else:
+                src_path, src_cloud_entry = await anyio.to_thread.run_sync(
+                    lambda: cloud_fonts.materialize_font(
+                        clean_src_cloud, inputs_dir / 'source', required_role='source', weight=source_cloud_weight,
+                    )
+                )
             spec = {
                 'input_file': str(src_path),
                 'params': {
@@ -737,6 +812,7 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
             }
             summary = {
                 'source_filename': src_path.name,
+                'source_cloud_font': src_cloud_entry.family if src_cloud_entry else None,
                 'font_family': spec['params']['font_family'] or src_path.stem,
             }
             return manager.submit_job(job_id, 'webfont', spec, summary, release_upload_slot=release_upload_slot)
@@ -832,8 +908,10 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
     )
     async def submit_variable_family_job(
         request: Request,
-        source_font: Annotated[UploadFile, File(description='可變字型主檔（需含 fvar / wght 軸）')],
-        fallback_files: Annotated[List[UploadFile], File(description='對應字重備用字型群（多檔或 .zip，例如 NotoSansTC-Regular.ttf）')],
+        source_font: Annotated[Optional[UploadFile], File(description='可變字型主檔（需含 fvar / wght 軸）')] = None,
+        source_cloud_font_id: Annotated[Optional[str], Form(max_length=64)] = None,
+        fallback_files: Annotated[Optional[List[UploadFile]], File(description='對應字重備用字型群（多檔或 .zip，例如 NotoSansTC-Regular.ttf）')] = None,
+        fallback_cloud_font_id: Annotated[Optional[str], Form(max_length=64)] = None,
         fallback_prefix: Annotated[str, Form(max_length=80)] = 'NotoSansTC',
         config: Annotated[ConfigChoice, Form()] = 's2t',
         merge_mode: Annotated[MergeModeChoice, Form()] = 'universal',
@@ -845,6 +923,21 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
         family_name_prefix: Annotated[Optional[str], Form(max_length=100)] = None,
         kobo_mode: Annotated[bool, Form()] = False,
     ):
+        has_upload_src = bool(source_font and source_font.filename)
+        clean_src_cloud = source_cloud_font_id.strip() if source_cloud_font_id and source_cloud_font_id.strip() else None
+        has_upload_fb = bool(fallback_files and any(f.filename for f in fallback_files))
+        clean_fb_cloud = fallback_cloud_font_id.strip() if fallback_cloud_font_id and fallback_cloud_font_id.strip() else None
+        if not has_upload_src and not clean_src_cloud:
+            raise HTTPException(status_code=400, detail='請上傳可變字型主檔或從雲端字庫選取。')
+        if not has_upload_fb and not clean_fb_cloud:
+            raise HTTPException(status_code=400, detail='請上傳備用字重字型群或選擇雲端 CJK 可變字型。')
+        if clean_src_cloud:
+            entry = cloud_fonts.get_entry(clean_src_cloud, required_role='source')
+            if not entry.variable:
+                raise HTTPException(status_code=400, detail=f'雲端字型「{entry.family}」不是可變字型（VF），無法用於此模式。')
+        if clean_fb_cloud:
+            cloud_fonts.get_entry(clean_fb_cloud, required_role='vf-fallback')
+
         clean_prefix = _validate_safe_prefix(fallback_prefix, 'fallback_prefix') or 'NotoSansTC'
         selected_weights = None
         if weights and weights.strip():
@@ -868,15 +961,31 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
                 remaining_entries=MAX_ARCHIVE_ENTRIES,
                 max_single_file_bytes=cfg.max_file_bytes,
             )
-            src_path, src_bytes = await save_upload_file_checked(
-                source_font, inputs_dir / 'source', WEBFONT_EXTENSIONS, '可變字型主檔', cfg.max_file_bytes, remaining,
-            )
-            remaining -= src_bytes
+            src_cloud_entry = None
+            if has_upload_src:
+                src_path, src_bytes = await save_upload_file_checked(
+                    source_font, inputs_dir / 'source', WEBFONT_EXTENSIONS, '可變字型主檔', cfg.max_file_bytes, remaining,
+                )
+                remaining -= src_bytes
+            else:
+                src_path, src_cloud_entry = await anyio.to_thread.run_sync(
+                    lambda: cloud_fonts.materialize_font(
+                        clean_src_cloud, inputs_dir / 'source', required_role='source', keep_variable=True,
+                    )
+                )
 
-            fb_list, _ = await _ingest_font_collection(
-                fallback_files, fallback_dir, WEBFONT_EXTENSIONS, '備用字型', cfg.max_file_bytes, remaining, budget,
-                extract_semaphore=extract_semaphore,
-            )
+            fb_cloud_entry = None
+            if has_upload_fb:
+                fb_list, _ = await _ingest_font_collection(
+                    fallback_files, fallback_dir, WEBFONT_EXTENSIONS, '備用字型', cfg.max_file_bytes, remaining, budget,
+                    extract_semaphore=extract_semaphore,
+                )
+            else:
+                fb_list, fb_cloud_entry = await anyio.to_thread.run_sync(
+                    lambda: cloud_fonts.materialize_vf_fallbacks(
+                        clean_fb_cloud, fallback_dir, clean_prefix, weights=selected_weights,
+                    )
+                )
             if not fb_list:
                 raise HTTPException(status_code=400, detail='可變字型家族模式必須提供至少一個對應字重的備用字型檔。')
 
@@ -898,7 +1007,9 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
             }
             summary = {
                 'source_filename': src_path.name,
+                'source_cloud_font': src_cloud_entry.family if src_cloud_entry else None,
                 'fallback_count': len(fb_list),
+                'fallback_cloud_font': fb_cloud_entry.family if fb_cloud_entry else None,
                 'fallback_prefix': spec['params']['fallback_prefix'],
                 'weights': selected_weights or VALID_WEIGHT_NAMES,
                 'config': config,

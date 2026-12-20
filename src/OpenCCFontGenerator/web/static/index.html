@@ -173,6 +173,7 @@
                 <p id="convert-source-label">.ttf / .otf / .ttc / .woff2，可拖曳上傳</p>
               </div>
               <div class="dropzone-actions">
+                <button type="button" class="btn-outline btn-cloud" data-cloud-open="convert-source" data-cloud-role="source">雲端字庫</button>
                 <label for="convert-source-input" class="btn-outline">選擇主字型</label>
                 <button type="button" class="btn-clear" data-clear="convert-source" hidden>清除</button>
               </div>
@@ -229,6 +230,7 @@
                     <p id="convert-fallback-label">缺字時從備用字型補齊</p>
                   </div>
                   <div class="dropzone-actions">
+                    <button type="button" class="btn-outline btn-cloud" data-cloud-open="convert-fallback" data-cloud-role="fallback">雲端字庫</button>
                     <label for="convert-fallback-input" class="btn-outline">選擇備用字型</label>
                     <button type="button" class="btn-clear" data-clear="convert-fallback" hidden>清除</button>
                   </div>
@@ -284,6 +286,7 @@
                 <p id="rotate-source-label">.ttf / .otf / .ttc，旋轉漢字與注音 90°</p>
               </div>
               <div class="dropzone-actions">
+                <button type="button" class="btn-outline btn-cloud" data-cloud-open="rotate-source" data-cloud-role="source">雲端字庫</button>
                 <label for="rotate-source-input" class="btn-outline">選擇字型</label>
                 <button type="button" class="btn-clear" data-clear="rotate-source" hidden>清除</button>
               </div>
@@ -327,6 +330,7 @@
                 <p id="webfont-source-label">.ttf / .otf，打包為 .woff2 + fonts.css（ZIP）</p>
               </div>
               <div class="dropzone-actions">
+                <button type="button" class="btn-outline btn-cloud" data-cloud-open="webfont-source" data-cloud-role="source">雲端字庫</button>
                 <label for="webfont-source-input" class="btn-outline">選擇字型</label>
                 <button type="button" class="btn-clear" data-clear="webfont-source" hidden>清除</button>
               </div>
@@ -445,6 +449,7 @@
                 <p id="vf-source-label">需含 wght 變體軸（.ttf / .otf）</p>
               </div>
               <div class="dropzone-actions">
+                <button type="button" class="btn-outline btn-cloud" data-cloud-open="vf-source" data-cloud-role="source" data-cloud-vf-only="true">雲端字庫</button>
                 <label for="vf-source-input" class="btn-outline">選擇可變字型</label>
                 <button type="button" class="btn-clear" data-clear="vf-source" hidden>清除</button>
               </div>
@@ -457,6 +462,7 @@
                 <p id="vf-fallbacks-label">檔名須符合「前綴-字重.ttf/.otf」（如 NotoSansTC-Regular.ttf）</p>
               </div>
               <div class="dropzone-actions">
+                <button type="button" class="btn-outline btn-cloud" data-cloud-open="vf-fallbacks" data-cloud-role="vf-fallback">雲端字庫</button>
                 <label for="vf-fallbacks-input" class="btn-outline">選擇備用字型群</label>
                 <button type="button" class="btn-clear" data-clear="vf-fallbacks" hidden>清除</button>
               </div>
@@ -609,6 +615,26 @@
       </footer>
     </div>
   </div>
+
+  <dialog id="cloud-font-dialog" class="cloud-dialog" aria-labelledby="cloud-dialog-title">
+    <div class="cloud-dialog-head">
+      <h2 id="cloud-dialog-title">Google Fonts 雲端字庫</h2>
+      <button type="button" id="cloud-dialog-close" class="icon-btn" aria-label="關閉雲端字庫">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="cloud-dialog-toolbar">
+      <div class="cloud-tabs" id="cloud-tabs" role="tablist" aria-label="字體分類">
+        <button type="button" class="cloud-tab is-active" data-cloud-cat="all" role="tab" aria-selected="true">全部</button>
+        <button type="button" class="cloud-tab" data-cloud-cat="mono" role="tab" aria-selected="false">程式等寬</button>
+        <button type="button" class="cloud-tab" data-cloud-cat="cjk-sc" role="tab" aria-selected="false">CJK 簡體</button>
+        <button type="button" class="cloud-tab" data-cloud-cat="cjk-tc" role="tab" aria-selected="false">CJK 繁體</button>
+        <button type="button" class="cloud-tab" data-cloud-cat="latin" role="tab" aria-selected="false">西文</button>
+      </div>
+      <input id="cloud-search" type="search" placeholder="搜尋字體…" autocomplete="off">
+    </div>
+    <div id="cloud-font-list" class="cloud-font-list"></div>
+  </dialog>
 
   <script src="/static/app.js" type="module"></script>
 </body>

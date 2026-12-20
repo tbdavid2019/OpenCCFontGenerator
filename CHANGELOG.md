@@ -6,6 +6,18 @@ All notable changes to OpenCC Font Generator will be documented here.
 
 ## [2026-12-21]
 
+### Added
+
+#### 整合 Google Fonts（OFL）精選雲端字庫
+- **新增伺服器端白名單快取模組 [cloud_fonts.py](src/OpenCCFontGenerator/web/cloud_fonts.py)**：
+  - 內建 20 款已驗證的 Google Fonts（OFL-1.1）完整未裁剪 `.ttf` 字型（直接來自官方 `raw.githubusercontent.com/google/fonts/main/ofl/`，免 API Key），涵蓋程式等寬（`JetBrains Mono`、`Fira Code`、`Source Code Pro`、`IBM Plex Mono`）、CJK 簡體來源（`Noto Sans SC`、`Noto Serif SC`、站酷系列、馬善政、龍藏、志莽行書）、CJK 繁體／補字（`Noto Sans TC`、`Noto Serif TC`、`Noto Sans HK`、`LXGW WenKai TC`、`LXGW WenKai Mono TC`、`Iansui`、`Klee One`、`Chocolate Classical Sans`）與 `Inter`。
+  - 僅允許白名單 HTTPS 來源與重新導向、單檔 `40 MB` 上限、SFNT 檔頭校驗、每字型下載鎖與原子寫入 `/data/jobs/_cloud_cache` 共用快取（`jobs.py` TTL 清理自動排除 `_` 前綴快取目錄，任務結束不影響快取）。
+- **新增 `GET /api/v1/cloud-fonts` 並擴充任務 API（[app.py](src/OpenCCFontGenerator/web/app.py)、[schemas.py](src/OpenCCFontGenerator/web/schemas.py)）**：
+  - `convert`、`rotate90`、`webfont`、`variable-family` 皆支援透過 `source_cloud_font_id`（與可變字型單一字重 `source_cloud_weight`）直接由伺服器帶入雲端字型；`convert` 與 `variable-family` 亦支援 `fallback_cloud_font_id`（可變字型家族模式可自動將 `Noto Sans TC` 等 CJK 可變字型切出對應多字重備用檔）。
+  - 順手將 `/` 路由擴充支援 `HEAD /`（修正先前健康檢查打 `HEAD /` 回傳 `405` 的問題）。
+- **新增極簡原生 `<dialog>` 雲端字庫選擇器（[index.html](src/OpenCCFontGenerator/web/static/index.html)、[styles.css](src/OpenCCFontGenerator/web/static/styles.css)、[app.js](src/OpenCCFontGenerator/web/static/app.js)）**：
+  - 於各上傳欄位右側加入單一「雲端字庫」按鈕（主畫面零額外橫幅與贅詞），彈窗支援分類篩選（全部／程式等寬／CJK 簡體／CJK 繁體／西文）、關鍵字搜尋、VF／靜態／容量／快取標籤，並與 cURL 預覽同步；單檔模式選取可變字型時提供字重下拉選單。
+
 ### Fixed
 
 #### 核心字型引擎與多字重家族匹配修復

@@ -67,6 +67,27 @@ class SpecimenPreviewResponse(BaseModel):
     pairs: List[SpecimenPair]
 
 
+class CloudFontItem(BaseModel):
+    """Metadata for one curated Google Fonts (OFL) cloud font."""
+
+    id: str
+    family: str
+    category: Literal['mono', 'cjk-sc', 'cjk-tc', 'latin']
+    filename: str
+    variable: bool
+    size_mb: float
+    roles: List[str]
+    license: str
+    note: str = ''
+    cached: bool = False
+
+
+class CloudFontCatalogResponse(BaseModel):
+    """Curated allowlisted Google Fonts catalog served by the backend."""
+
+    fonts: List[CloudFontItem]
+
+
 class ServiceCapabilitiesResponse(BaseModel):
     """Public capability advertisement and current capacity snapshot."""
 
