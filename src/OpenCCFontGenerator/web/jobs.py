@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import anyio
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -42,7 +43,17 @@ MAX_UNIQUE_NAME_ATTEMPTS = 100
 MAX_LOG_READ_BYTES = 32 * 1024
 ORPHAN_INGESTION_AGE_SECONDS = 900
 UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MiB
+UPLOAD_CHUNK_TIMEOUT_SECONDS = 30.0
 JOB_ID_RE = re.compile(r'^[a-f0-9]{12,32}$')
+_FS_PATH_RE = re.compile(r'/(?:data/jobs|app|tmp|var/folders|Users|home)/[^\s\'"<>]+')
+
+
+def _sanitize_public_error(message: str, max_len: int = 320) -> str:
+    """Strip internal filesystem paths from error strings returned to public API callers."""
+    cleaned = _FS_PATH_RE.sub('<path>', str(message or '')).strip()
+    if len(cleaned) > max_len:
+        return cleaned[: max_len - 1] + '…'
+    return cleaned
 
 
 @dataclass
@@ -140,7 +151,11 @@ async def save_upload_file_checked(
     try:
         with target.open('wb') as out:
             while True:
-                chunk = await upload.read(UPLOAD_CHUNK_SIZE)
+                try:
+                    with anyio.fail_after(UPLOAD_CHUNK_TIMEOUT_SECONDS):
+                        chunk = await upload.read(UPLOAD_CHUNK_SIZE)
+                except TimeoutError as exc:
+                    raise HTTPException(status_code=408, detail='檔案上傳連線逾時，請確認網路狀態後重試。') from exc
                 if not chunk:
                     break
                 next_written = written + len(chunk)
@@ -415,6 +430,7 @@ class JobManager:
         self._pending_dirs: Dict[str, float] = {}
         self._admitted_pending_dirs: Set[str] = set()
         self._active_uploads: int = 0
+        self._upload_reserved_bytes: int = 0
         self._shutting_down: bool = False
         self._queue_order: List[str] = []
         self._processes: Dict[str, subprocess.Popen] = {}
@@ -494,6 +510,17 @@ class JobManager:
                 if expires_at <= now:
                     shutil.rmtree(entry, ignore_errors=True)
                     continue
+                if record.get('status') == 'completed':
+                    outputs_dir = (entry / 'outputs').resolve()
+                    artifacts = record.get('artifacts') or []
+                    primary = next((a for a in artifacts if a.get('primary')), artifacts[0] if artifacts else None)
+                    primary_file = (outputs_dir / primary['filename']).resolve() if primary and primary.get('filename') else None
+                    if not primary_file or not is_within_dir(primary_file, outputs_dir) or not primary_file.is_file():
+                        record['status'] = 'failed'
+                        record['phase'] = 'interrupted'
+                        record['error'] = '輸出檔案遺失或已損毀，請重新提交任務。'
+                        record['artifacts'] = []
+                        self._save_meta(record)
                 self._jobs[record['job_id']] = record
             except Exception:
                 shutil.rmtree(entry, ignore_errors=True)
@@ -546,8 +573,25 @@ class JobManager:
         uploads = max(0, self._active_uploads - 1) if exclude_self_upload else self._active_uploads
         return queued + unadmitted_pending + uploads
 
-    def acquire_upload_slot(self) -> Callable[[], None]:
-        """Reserve an upload admission slot before reading multipart body."""
+    def _check_disk_capacity_unlocked(self, extra_needed_bytes: int = 0, exclude_bytes: int = 0) -> None:
+        if self.settings.min_free_disk_bytes <= 0:
+            return
+        try:
+            free_bytes = shutil.disk_usage(self.settings.storage_dir).free
+        except OSError as exc:
+            raise HTTPException(status_code=507, detail='無法確認伺服器暫存磁碟空間，請稍後再試。') from exc
+        inflight_reserved = max(0, self._upload_reserved_bytes - exclude_bytes)
+        available = free_bytes - inflight_reserved - max(0, extra_needed_bytes)
+        if available < self.settings.min_free_disk_bytes:
+            raise HTTPException(status_code=507, detail='伺服器暫存磁碟空間不足，請稍後再試。')
+
+    def acquire_upload_slot(self, expected_bytes: Optional[int] = None) -> Callable[[], None]:
+        """Reserve an upload admission slot and byte budget before reading multipart body."""
+        reserve_bytes = (
+            min(max(0, expected_bytes), self.settings.max_total_upload_bytes)
+            if expected_bytes is not None
+            else self.settings.max_total_upload_bytes
+        )
         with self._lock:
             if self._shutting_down:
                 raise HTTPException(status_code=503, detail='伺服器正在重新啟動，暫停接收新任務。')
@@ -558,14 +602,9 @@ class JobManager:
                     status_code=503,
                     detail=f'目前佇列已滿（上限 {self.settings.max_queued_jobs} 筆排隊任務），請稍後再試。',
                 )
-            if self.settings.min_free_disk_bytes > 0:
-                try:
-                    free_bytes = shutil.disk_usage(self.settings.storage_dir).free
-                except OSError:
-                    free_bytes = self.settings.min_free_disk_bytes
-                if free_bytes < self.settings.min_free_disk_bytes:
-                    raise HTTPException(status_code=507, detail='伺服器暫存磁碟空間不足，請稍後再試。')
+            self._check_disk_capacity_unlocked(extra_needed_bytes=reserve_bytes)
             self._active_uploads += 1
+            self._upload_reserved_bytes += reserve_bytes
 
         released = False
 
@@ -576,6 +615,7 @@ class JobManager:
                     return
                 released = True
                 self._active_uploads = max(0, self._active_uploads - 1)
+                self._upload_reserved_bytes = max(0, self._upload_reserved_bytes - reserve_bytes)
 
         return _release
 
@@ -594,13 +634,8 @@ class JobManager:
                     status_code=503,
                     detail=f'目前佇列已滿（上限 {self.settings.max_queued_jobs} 筆排隊任務），請稍後再試。',
                 )
-            if self.settings.min_free_disk_bytes > 0:
-                try:
-                    free_bytes = shutil.disk_usage(self.settings.storage_dir).free
-                except OSError:
-                    free_bytes = self.settings.min_free_disk_bytes
-                if free_bytes < self.settings.min_free_disk_bytes:
-                    raise HTTPException(status_code=507, detail='伺服器暫存磁碟空間不足，請稍後再試。')
+            if not already_admitted:
+                self._check_disk_capacity_unlocked()
             job_id = uuid.uuid4().hex
             job_dir = self._job_dir(job_id)
             (job_dir / 'inputs').mkdir(parents=True, exist_ok=True)
@@ -820,9 +855,10 @@ class JobManager:
                     except OSError:
                         record['phase'] = 'failed'
                     tail = _read_log_tail(log_path, max_lines=6)
-                    record['error'] = tail[-1] if tail else (
+                    raw_err = tail[-1] if tail else (
                         f'Worker 執行異常：{launch_error}' if launch_error else f'字型編譯失敗（exit code {exit_code}）。'
                     )
+                    record['error'] = _sanitize_public_error(raw_err)
 
                 record['finished_at'] = finished_at
                 record['expires_at'] = (finished_now + timedelta(seconds=self.settings.job_ttl_seconds)).isoformat()
@@ -837,7 +873,7 @@ class JobManager:
                     now_dt = utc_now()
                     record['status'] = 'failed'
                     record['phase'] = 'failed'
-                    record['error'] = f'任務執行期間發生未預期錯誤：{exc}'
+                    record['error'] = _sanitize_public_error(f'任務執行期間發生未預期錯誤：{exc}')
                     record['finished_at'] = now_dt.isoformat()
                     record['expires_at'] = (now_dt + timedelta(seconds=self.settings.job_ttl_seconds)).isoformat()
                     try:
@@ -853,8 +889,10 @@ class JobManager:
         phase = record['phase']
         if record['status'] == 'running':
             phase_file = job_dir / 'phase.txt'
-            if phase_file.exists():
+            try:
                 phase = phase_file.read_text(encoding='utf-8').strip()[:256] or phase
+            except OSError:
+                pass
 
         queue_pos = 0
         if record['status'] == 'queued' and job_id in self._queue_order:

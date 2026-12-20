@@ -20,7 +20,9 @@ from .jobs import is_within_dir
 
 def _update_phase(phase_file: Path, phase: str) -> None:
     clean_phase = str(phase or '').strip()[:256] or 'running'
-    phase_file.write_text(clean_phase, encoding='utf-8')
+    tmp_file = phase_file.with_suffix('.tmp')
+    tmp_file.write_text(clean_phase, encoding='utf-8')
+    tmp_file.replace(phase_file)
 
 
 def _classify_artifact(filename: str) -> str:
@@ -263,6 +265,10 @@ def _run_variable_family(spec: dict, outputs_dir: Path, phase_file: Path) -> Lis
             family_name_prefix=params.get('family_name_prefix') or None,
             weights=params.get('weights') or None,
             kobo_mode=bool(params.get('kobo_mode', False)),
+            merge_mode=params.get('merge_mode', 'universal'),
+            fill_charset=params.get('fill_charset', 'hant-common'),
+            no_punc=bool(params.get('no_punc', False)),
+            force_vertical=bool(params.get('force_vertical', False)),
         )
 
         files = _collect_family_bundle_files(results, batch_dir, require_woff2)

@@ -202,25 +202,25 @@ sh run.sh
 python start.py
 ```
 
-... (Steps 1-10 unchanged)
+精靈會依序引導您輸入來源字型、輸出路徑、是否同時輸出 WOFF2、OpenCC 轉換標準（`s2t`/`twp`/`s2tw`/`s2hk`/`t2s`）、標點排除（`no_punc`）、強制直排（`force_vertical`）、備用字型與補字模式（`merge_mode`/`fill_charset`）、自訂字型名稱與 Kobo 相容命名。
 
 ---
 
-### 方法三：90度順時針旋轉 (偽直排) / 90-Degree Rotation
-針對僅支援水平顯示的舊型電子書設備，您可以使用此功能讓字體「躺平」，旋轉設備後即可像直排一樣閱讀。
+### 方法三：90度旋轉 (偽直排) / 90-Degree Rotation
+針對僅支援水平顯示的舊型電子書設備，您可以使用此功能讓漢字與注音符號「躺平」，旋轉設備後即可像直排一樣閱讀。
 
 **最佳實踐 (Best Practice):**
 1. 執行 `sh run.sh`：先將您的簡體字型轉換為 **繁體字型 (如 `_TC.ttf`)**。
-2. 執行 `sh run90.sh`：輸入剛生成的繁體字型，將其 **順時針旋轉 90 度**。
-3. 輸出結果為 `_TC_Rotated90.ttf`。
+2. 執行 `sh run90.sh`：輸入剛生成的繁體字型，預設為 **逆時針旋轉 90 度（`ccw`，適合閱讀器順時針轉橫閱讀）**，亦可選擇順時針（`cw`）。
+3. 預設輸出結果為 `_TC_Rotated90CCW.ttf`（順時針 `cw` 為 `_TC_Rotated90.ttf`）。
 
 ```bash
 sh run90.sh
 ```
 
 **功能特點:**
-- **幾何中心旋轉**: 以字元中心點旋轉，確保排版整齊。
-- **僅旋轉漢字選項**: 支援中英混排，讓英數保留原樣，僅中文字躺平。
+- **幾何中心旋轉**: 依字型 `unitsPerEm` 計算旋轉中心，確保排版整齊。
+- **僅旋轉漢字與注音符號選項**: 支援中英混排，讓英數保留原樣，僅漢字與注音躺平；開啟「旋轉全部字形」時英數標點也會變成全形方框。
 - **全域度量修正**: 自動調整字高與寬度，模擬直排等寬感。
 
 ---
@@ -230,7 +230,7 @@ sh run90.sh
 | 腳本 | 主要功能 | 適用場景 |
 |------|----------|----------|
 | `run.sh` | OpenCC 轉換 (精靈) | 核心功能，將簡體字型轉為繁體 (支援 WOFF2) |
-| `run90.sh` | 90度順時針旋轉 (精靈) | 進階功能，針對不支援直排的舊設備進行偽直排處理 |
+| `run90.sh` | 90度旋轉 (精靈) | 進階功能，預設逆時針（`ccw`）亦可選順時針（`cw`），針對不支援直排的舊設備進行偽直排處理 |
 | `runVF.sh` | Variable CJK Family Builder (精靈) | 將 variable 拉丁字型展開成多權重 CJK family |
 | `runSTATIC.sh` | Static Font Family Builder (精靈) | 批次處理單一靜態字型或整組靜態字重 family |
 | `runWEBFONT.sh` | Webfont 轉換 (精靈) | 獨立功能，將 TTF/OTF 轉為 WOFF2 並產出 CSS |
@@ -249,12 +249,16 @@ python -m OpenCCFontGenerator \
   -i <來源字型> \
   -o <輸出字型> \
   [--woff2] \
+  [--kobo] \
   [--config <s2t|twp|s2tw|s2hk|t2s>] \
+  [--twp] \
   [--fallback-font <備用字型路徑>] \
   [--merge-mode <opencc|universal>] \
   [--fill-charset <none|hant-common|opencc-hant|han>] \
   [--font-name <新字型名稱>] \
   [--font-version <版本號碼>] \
+  [--ttc-index <索引>] \
+  [-n <名稱標頭 JSON>] \
   [--no-punc] \
   [--force-vertical]
 ```
@@ -266,15 +270,17 @@ python -m OpenCCFontGenerator \
 | `-i`, `--input-file` | 來源字型路徑（.ttf / .otf / .ttc / .woff2） | ✅ |
 | `-o`, `--output-file` | 輸出字型路徑 | ✅ |
 | `--woff2` | 是否額外輸出 WOFF2 格式 | ❌ |
-| `--kobo` | 開啟 Kobo eReader 相容模式，強制清理 metadata | ❌ |
-| `--config` | OpenCC 配置（預設: `s2t`） | ❌ |
+| `--kobo` | 開啟 Kobo eReader 相容模式，強制清理非英數 metadata | ❌ |
+| `--config` | OpenCC 配置（預設: `s2t`；日常閱讀推薦 `s2tw`） | ❌ |
 | `--fallback-font` | 備用字型路徑（用於補齊缺字） | ❌ |
-| `--merge-mode` | 補字模式：`opencc` 僅補轉換目標字；`universal` 會保留來源字庫並合併 fallback 缺少字元 | ❌ |
-| `--fill-charset` | 先主動從 fallback 補指定字集；`hant-common` 適合先補常用繁中字區 | ❌ |
+| `--merge-mode` | 補字模式（預設 `opencc`）：`opencc` 僅補轉換目標字；`universal` 會保留來源字庫並合併 fallback 缺少字元 | ❌ |
+| `--fill-charset` | 先主動從 fallback 補指定字集（預設 `none`，需搭配 `--fallback-font`）；目前三個非 `none` 選項皆會補入內建漢字清單 | ❌ |
 | `--font-name` | 新字型的名稱 | ❌ |
-| `--font-version` | 覆寫字型版本號碼 | ❌ |
-| `--twp` | 快捷鍵：啟用台灣慣用語轉換 (等同 `--config twp`，注意可能超翻，見下方說明) | ❌ |
-| `--no-punc` | 排除標點符號的轉換 | ❌ |
+| `--font-version` | 覆寫字型版本號碼（`0` 至 `32767.999`） | ❌ |
+| `--ttc-index` | `.ttc` 字型合集索引（自 `0` 起算） | ❌ |
+| `-n`, `--name-header-file` | 自訂字型名稱紀錄 JSON 檔路徑（非空物件陣列，含 `nameString` 字串） | ❌ |
+| `--twp` | 快捷鍵：啟用台灣慣用語轉換 (會覆寫 `--config` 為 `twp`，注意可能超翻，見下方說明) | ❌ |
+| `--no-punc` | 排除標點符號與其他非漢字的轉換 | ❌ |
 | `--force-vertical` | 強制直排模式 | ❌ |
 
 #### `--config` 轉換模式怎麼選？（避免「超翻」必看）
@@ -469,16 +475,18 @@ python -m OpenCCFontGenerator \
   - `GET /healthz`：檢查 `otfccdump` / `otfccbuild` 與 OpenCC `1.4.2` 快取狀態
   - `GET /api/v1/capabilities`：查詢目前伺服器資源限制與並行佇列負載
   - `GET /api/v1/preview`：即時依 OpenCC 編譯詞表計算試轉預覽
-  - `POST /api/v1/jobs/convert`：單一字型轉換（含可選備用字型、TTC 索引、JSON 命名、`force_vertical`、`kobo`、`woff2`）
-  - `POST /api/v1/jobs/rotate90`：90° 直排旋轉
+  - `POST /api/v1/jobs/convert`：單一字型轉換（含可選備用字型、TTC 索引、JSON 命名、`no_punc`、`force_vertical`、`kobo_mode`、`output_woff2`；API 預設 `no_punc=false`，Web UI 預設勾選）
+  - `POST /api/v1/jobs/rotate90`：90° 直排旋轉（預設 `direction=ccw` 輸出 `_Rotated90CCW`，可選 `cw` 輸出 `_Rotated90`）
   - `POST /api/v1/jobs/webfont`：WOFF2 + `fonts.css` ZIP 打包
   - `POST /api/v1/jobs/static-family`：多字重靜態家族批次（支援多檔或 ZIP 上傳）
-  - `POST /api/v1/jobs/variable-family`：可變字型多字重展開與補字家族批次
-  - `GET /api/v1/jobs/{job_id}` / `GET /api/v1/jobs/{job_id}/download` / `DELETE /api/v1/jobs/{job_id}`
-- **公開對外安全防護**：提供單檔上傳上限、單次請求總容量上限、ZIP 壓縮彈 / Zip-Slip 路徑遍歷防護、最大並行 Worker 數、排隊上限、依 IP 滑動視窗速率限制（支援反代 `X-Forwarded-For`）與自動 TTL 過期清理。
+  - `POST /api/v1/jobs/variable-family`：可變字型多字重展開與補字家族批次（支援 `no_punc`、`force_vertical`、`merge_mode`、`fill_charset`、`kobo_mode`、`output_woff2`；備用字型檔名須符合 `{fallback_prefix}-{Weight}.ttf/.otf`）
+  - `GET /api/v1/jobs?ids=<id1,id2>`：批次查詢任務狀態（最多 30 筆）
+  - `GET /api/v1/jobs/{job_id}` / `GET /api/v1/jobs/{job_id}/download` / `GET /api/v1/jobs/{job_id}/artifacts/{filename}` / `DELETE /api/v1/jobs/{job_id}`
+- **公開對外安全防護**：提供單檔上傳上限、單次請求總容量上限、上傳區塊逾時防護、ZIP 壓縮彈 / Zip-Slip 路徑遍歷防護、最大並行 Worker 數、排隊上限、在途磁碟預算檢查、依 IP 滑動視窗速率限制（IPv6 依 `/64` 聚合、支援可信反代 `X-Forwarded-For`）、安全回應標頭（`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`）與自動 TTL 過期清理。
 
-### 使用 Docker Compose 一鍵部署（推薦）
+### 使用 Docker Compose 一鍵部署（推薦，供自架站管理者參考）
 
+> 一般使用者只需開啟網頁工作台即可使用。以下 Docker 與環境變數設定供自架站管理者部署參考。
 > [Dockerfile](Dockerfile) 採多階段建置，會驗證 SHA-256 後從 `caryll/otfcc` (`v0.10.4`) 原始碼編譯 `otfccdump` / `otfccbuild` 並預建 `OpenCC 1.4.2` 快取，支援 `linux/amd64` 與 `linux/arm64` 原生建置。[docker-compose.yml](docker-compose.yml) 預設僅綁定本機回環埠 `127.0.0.1:8000:8000`（若需直接對外開放可設 `OPENCC_WEB_BIND_PORT=8000:8000`）。
 
 ```bash
@@ -503,7 +511,10 @@ docker compose --profile watchtower up -d --no-build
 - 健康檢查：`http://localhost:8000/healthz`
 
 可透過環境變數自訂伺服器資源限制（詳見 [docker-compose.yml](docker-compose.yml)）：
+- `OPENCC_WEB_IMAGE`（預設 `ghcr.io/tbdavid2019/openccfontgenerator:latest`）
 - `OPENCC_WEB_BIND_PORT`（預設 `127.0.0.1:8000:8000`）
+- `OPENCC_WEB_HOST`（預設 `0.0.0.0`） / `OPENCC_WEB_PORT`（預設 `8000`）
+- `OPENCC_WEB_STORAGE_DIR`（容器內預設 `/data/jobs`）
 - `OPENCC_WEB_MAX_FILE_MB`（預設 `80`）
 - `OPENCC_WEB_MAX_TOTAL_UPLOAD_MB`（預設 `240`）
 - `OPENCC_WEB_MAX_EXTRACTED_MB`（預設 `320`，單次請求所有 ZIP 合計解壓上限）
@@ -512,9 +523,12 @@ docker compose --profile watchtower up -d --no-build
 - `OPENCC_WEB_MAX_QUEUED_JOBS`（預設 `20`）
 - `OPENCC_WEB_MIN_FREE_MB`（預設 `512`）
 - `OPENCC_WEB_RATE_LIMIT_PER_MIN`（預設 `12`，設為 `0` 可停用限流）
-- `OPENCC_WEB_TRUST_PROXY_HEADERS`（預設 `false`；若位於 Nginx / Caddy 後方，建議設為 `true` 並於 `OPENCC_WEB_TRUSTED_PROXIES` 填入反代 IP/CIDR 白名單）
+- `OPENCC_WEB_TRUST_PROXY_HEADERS`（預設 `false`；若位於 Nginx / Caddy 後方，建議設為 `true` 並於 `OPENCC_WEB_TRUSTED_PROXIES` 填入反代 IP/CIDR 白名單，例如 `127.0.0.1/32,172.16.0.0/12`；留空時 fail-closed 不採信轉發標頭）
+- `OPENCC_WEB_CORS_ORIGINS`（預設 `*`；對外正式站建議限制為實際網域，如 `https://font.david888.com`）
 - `OPENCC_WEB_JOB_TTL_SECONDS`（預設 `7200`，即完成後保留 2 小時自動刪除任務檔）
 - `OPENCC_WEB_JOB_TIMEOUT_SECONDS`（預設 `600`）
+- `OPENCC_WEB_CLEANUP_INTERVAL_SECONDS`（預設 `60`）
+- `WATCHTOWER_POLL_INTERVAL`（預設 `3600` 秒，即每 1 小時檢查一次更新）
 
 > 若部署於 Nginx / Caddy 等反向代理後方，建議將反代的上傳限制調大（例如 Nginx 設定 `client_max_body_size 250M;`），並啟用 `OPENCC_WEB_TRUST_PROXY_HEADERS=true` 與 `OPENCC_WEB_TRUSTED_PROXIES`。
 

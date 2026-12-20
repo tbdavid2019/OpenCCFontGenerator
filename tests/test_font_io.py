@@ -653,6 +653,59 @@ class PreDeployFixTests(unittest.TestCase):
                     str(vf_path), str(out_dir), str(fb_dir), weights=['Black'],
                 )
 
+    def test_detect_weight_avoids_substring_collisions(self):
+        self.assertEqual(static_family_module.detect_weight_from_filename('Something-Bold.ttf'), 'Bold')
+        self.assertEqual(static_family_module.detect_weight_from_filename('Bookman-Bold.ttf'), 'Bold')
+        self.assertEqual(static_family_module.detect_weight_from_filename('Storybook-Light.ttf'), 'Light')
+        self.assertEqual(static_family_module.detect_weight_from_filename('NotoSansSemiBold.otf'), 'SemiBold')
+        self.assertEqual(static_family_module.detect_weight_from_filename('MyFont-Thin.ttf'), 'Thin')
+
+    def test_modify_metadata_json_without_name_id_17_and_version_bounds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            header_path = Path(directory) / 'name.json'
+            header_path.write_text(
+                json.dumps([
+                    {
+                        'platformID': 3,
+                        'encodingID': 1,
+                        'languageID': 1033,
+                        'nameID': 1,
+                        'nameString': 'CustomFamily <Typographic Subfamily Name> <Version>',
+                    }
+                ]),
+                encoding='utf-8',
+            )
+            obj = {
+                'head': {'fontRevision': 1.0},
+                'name': [{'platformID': 3, 'encodingID': 1, 'languageID': 1033, 'nameID': 2, 'nameString': 'Medium'}],
+            }
+            font_module.modify_metadata(obj, name_header_file=str(header_path), font_version=2.5)
+            self.assertEqual(obj['head']['fontRevision'], 2.5)
+            self.assertEqual(obj['name'][0]['nameString'], 'CustomFamily Medium 2.5')
+
+            for bad_ver in (float('nan'), float('inf'), -1.0, 99999.0):
+                with self.assertRaises(ValueError):
+                    font_module.modify_metadata(obj, font_version=bad_ver)
+
+    def test_run90_preserves_legacy_mac_name_encoding(self):
+        encoded_orig = font_module.encode_legacy_name_string('DemoFont')
+        sample_font = {
+            'head': {'unitsPerEm': 1000},
+            'cmap': {},
+            'glyf': {},
+            'name': [
+                {'platformID': 1, 'encodingID': 1, 'languageID': 0, 'nameID': 1, 'nameString': encoded_orig},
+                {'platformID': 3, 'encodingID': 1, 'languageID': 1033, 'nameID': 1, 'nameString': 'DemoFont'},
+            ],
+        }
+        with mock.patch.object(run90_module, 'load_font_json', return_value=sample_font), \
+             mock.patch.object(run90_module, 'save_font_json'):
+            run90_module.process_rotation('in.ttf', 'out.ttf', direction='cw')
+        mac_rec = sample_font['name'][0]['nameString']
+        win_rec = sample_font['name'][1]['nameString']
+        self.assertEqual(font_module.decode_legacy_name_string(mac_rec), 'DemoFont Rotated90')
+        self.assertEqual(win_rec, 'DemoFont Rotated90')
+
 
 if __name__ == '__main__':
     unittest.main()

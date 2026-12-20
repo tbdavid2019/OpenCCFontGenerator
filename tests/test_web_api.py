@@ -752,6 +752,99 @@ class WebApiTests(unittest.TestCase):
         finally:
             manager.shutdown()
 
+    def test_security_headers_manifest_and_input_validation(self):
+        with TestClient(self.app) as client:
+            index_resp = client.get('/')
+            self.assertEqual(index_resp.status_code, 200)
+            self.assertEqual(index_resp.headers.get('X-Content-Type-Options'), 'nosniff')
+            self.assertEqual(index_resp.headers.get('X-Frame-Options'), 'DENY')
+            self.assertEqual(index_resp.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
+
+            manifest = client.get('/site.webmanifest').json()
+            self.assertEqual(manifest['short_name'], '888 字體檔加工台')
+            for icon in manifest['icons']:
+                self.assertNotEqual(icon.get('purpose'), 'any maskable')
+
+            ttf_bytes = _build_minimal_ttf_bytes()
+            bad_ver = client.post(
+                '/api/v1/jobs/convert',
+                files={'source_font': ('font.ttf', ttf_bytes, 'font/ttf')},
+                data={'font_version': 'nan'},
+            )
+            self.assertEqual(bad_ver.status_code, 400)
+
+            bad_json = client.post(
+                '/api/v1/jobs/convert',
+                files=[
+                    ('source_font', ('font.ttf', ttf_bytes, 'font/ttf')),
+                    ('name_header_file', ('name.json', b'{"not": "a list"}', 'application/json')),
+                ],
+            )
+            self.assertEqual(bad_json.status_code, 400)
+
+    def test_ipv6_slash64_rate_limit_and_duplicate_xff_headers(self):
+        limiter = SlidingWindowRateLimiter(limit_per_minute=2, window_seconds=60)
+        self.assertTrue(limiter.check_and_record('2001:db8:abcd:0001::1', now=10.0).allowed)
+        self.assertTrue(limiter.check_and_record('2001:db8:abcd:0001::9999', now=11.0).allowed)
+        self.assertFalse(limiter.check_and_record('2001:db8:abcd:0001::beef', now=12.0).allowed)
+        self.assertTrue(limiter.check_and_record('2001:db8:abcd:0002::1', now=12.0).allowed)
+
+        nets = _parse_trusted_networks(('127.0.0.1/32', '10.0.0.0/8'))
+        scope = {
+            'client': ('::ffff:127.0.0.1', 50000),
+            'headers': [
+                (b'x-forwarded-for', b'203.0.113.55'),
+                (b'x-forwarded-for', b'10.0.0.2'),
+            ],
+        }
+        self.assertEqual(_client_ip_from_scope(scope, True, nets), '203.0.113.55')
+
+    def test_disk_check_fails_closed_on_oserror_and_missing_artifact_reloaded_as_failed(self):
+        from fastapi import HTTPException
+        settings = WebSettings(
+            storage_dir=Path(self.tmpdir.name) / 'disk_fail_closed',
+            max_file_mb=1,
+            max_total_upload_mb=2,
+            min_free_disk_mb=64,
+        )
+        manager = JobManager(settings)
+        try:
+            with patch('OpenCCFontGenerator.web.jobs.shutil.disk_usage', side_effect=OSError('boom')):
+                with self.assertRaises(HTTPException) as ctx:
+                    manager.acquire_upload_slot()
+                self.assertEqual(ctx.exception.status_code, 507)
+        finally:
+            manager.shutdown()
+
+        # Simulate completed job whose output file disappeared before restart
+        missing_job_id = 'a' * 32
+        job_dir = settings.storage_dir / missing_job_id
+        (job_dir / 'outputs').mkdir(parents=True, exist_ok=True)
+        (job_dir / 'meta.json').write_text(
+            json.dumps({
+                'job_id': missing_job_id,
+                'mode': 'webfont',
+                'status': 'completed',
+                'phase': 'completed',
+                'created_at': '2026-12-21T00:00:00+00:00',
+                'started_at': '2026-12-21T00:00:00+00:00',
+                'finished_at': '2026-12-21T00:00:01+00:00',
+                'expires_at': '2099-01-01T00:00:00+00:00',
+                'summary': {},
+                'artifacts': [{'filename': 'missing.zip', 'size_bytes': 123, 'kind': 'archive', 'primary': True}],
+                'error': None,
+            }),
+            encoding='utf-8',
+        )
+        reloaded = JobManager(settings)
+        try:
+            job = reloaded.get_job(missing_job_id)
+            self.assertIsNotNone(job)
+            self.assertEqual(job['status'], 'failed')
+            self.assertEqual(job['artifacts'], [])
+        finally:
+            reloaded.shutdown()
+
 
 if __name__ == '__main__':
     unittest.main()

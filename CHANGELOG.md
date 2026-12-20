@@ -4,6 +4,47 @@ All notable changes to OpenCC Font Generator will be documented here.
 
 ---
 
+## [2026-12-21]
+
+### Fixed
+
+#### 核心字型引擎與多字重家族匹配修復
+- **[font.py](src/OpenCCFontGenerator/font.py)**：修復 `modify_metadata()` 使用 `name_header_file` JSON 時若字型缺少 `nameID == 17` 會觸發 `StopIteration` 崩潰的問題（改為回退 `nameID == 2` 再退回 `'Regular'`）；補齊 `font_version` 有限數值與範圍驗證（`0`–`32767.999`）；避免重複轉換字型時 `pseu%X` 虛擬字形名稱覆蓋既有 glyph。
+- **[run90.py](src/OpenCCFontGenerator/run90.py)**：修正 `process_rotation()` 附加旋轉後綴時直接寫入 Mac legacy base64 `name` 紀錄導致損毀的問題（改用 `decode_legacy_name_string()` / `encode_legacy_name_string()`），並防禦缺少 `name` 表的字型。
+- **[static_family.py](src/OpenCCFontGenerator/static_family.py)**：重構 `detect_weight_from_filename()` 為分隔符與 camelCase 詞元比對，避免 `Something-Bold.ttf` 誤配 `thin` 或 `Bookman-Bold.ttf` 誤配 `book`。
+- **[vf_family.py](src/OpenCCFontGenerator/vf_family.py)**：`build_variable_cjk_family()` 開放可選參數 `merge_mode`、`fill_charset`、`no_punc`、`force_vertical`（維持既有預設值向後相容）。
+
+#### Web API 安全加固與生命週期競態修復
+- **[app.py](src/OpenCCFontGenerator/web/app.py)**：
+  - 新增 `SecurityHeadersMiddleware`（`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy`、`Permissions-Policy`），並於 `_send_json_error()` 附帶 `Cache-Control: private, no-store` 與 `nosniff`。
+  - 強化 `UploadGuardMiddleware`：合併重複 `X-Forwarded-For` 標頭、拒絕衝突的重複 `Content-Length`、展開 IPv4-mapped IPv6（`::ffff:127.0.0.1`），並先檢驗 `KNOWN_JOB_POST_PATHS` 與 `Content-Length` 再扣減速率配額。
+  - 新增 `font_version` 有限數值與範圍檢驗、`name_header_file` UTF-8 JSON 陣列結構驗證；`_is_cache_ready()` 同步比對 `.cache_version` 與 `.opencc_data_version` 版本一致性；`POST /api/v1/jobs/variable-family` 支援 `merge_mode`、`fill_charset`、`no_punc`、`force_vertical` 並於各任務 `summary` 記錄實際編譯選項。
+- **[jobs.py](src/OpenCCFontGenerator/web/jobs.py)**、`[worker.py](src/OpenCCFontGenerator/web/worker.py)**、`[rate_limit.py](src/OpenCCFontGenerator/web/rate_limit.py)**：
+  - 上傳讀取加入 30 秒區塊逾時（`anyio.fail_after`）防止慢連線佔滿上傳插槽（回傳 `408`）。
+  - 磁碟空間檢查改為扣除在途上傳預留容量並於 `disk_usage` `OSError` 時 fail-closed（回傳 `507`）。
+  - 修正 `_serialize_job_unlocked()` 讀取 `phase.txt` 的 TOCTOU 競態；重啟載入 `completed` 任務時檢查主輸出檔是否存在；公開錯誤訊息遮罩容器檔案系統路徑；`worker.py` 改以暫存檔原子更新 `phase.txt`。
+  - `SlidingWindowRateLimiter` 將 IPv6 位址依 `/64` 前綴聚合，避免單一網段輪換 IPv6 擠掉其他使用者配額。
+
+#### Web 工作台視覺、UX、無障礙與 PWA 完善
+- **[styles.css](src/OpenCCFontGenerator/web/static/styles.css)**：
+  - 修復 `1024×768` 等捲動高度超過 `100vh` 的桌面視窗左側深藍導覽欄下方出現空缺的問題（改由 `.app-shell` 背景延展整頁高度）。
+  - 修復 `.brand-sub` 換行孤字、`details summary` 手機版 `+` 符號間距、`.job-line.is-cancelled` 誤顯示綠色 100% 進度條；新增運行中斜紋動態進度條、`prefers-reduced-motion` 完整降級（保留狀態色）、`<= 1180px` 雙欄表單格線與 `<= 900px` `44px` 觸控目標高度。
+- **[index.html](src/OpenCCFontGenerator/web/static/index.html)** 與 **[app.js](src/OpenCCFontGenerator/web/static/app.js)**：
+  - 即時見本條改顯示全部 8 組詞對（納入原本被截斷的 `“你好”`、`面条`、`业余`），並將 `rotate90` 說明修正為動態 `unitsPerEm`、介面狀態中文化（`服務就緒`、`預覽：...`）。
+  - 統一 `convert`/`static-family`/`variable-family` 的 `no_punc` 預設與選項；`variable-family` 補齊字重快捷預設（常用 400/700、全選、清除）與進階補字選項；將 `static-family` 次要補字參數收摺進 `<details>`。
+  - 補齊 `s2tw` 日常推薦與 `twp` 超翻風險提示、Kobo 模式中文名稱提醒、無備用字型時停用 `merge_mode`/`fill_charset`、JSON 檔 2 MB 前端檢查與清除鈕、`output_woff2`/`kobo_mode` 參數名對齊。
+  - 修復 `clear-history-btn` 在初始查詢前誤清活躍 ID、`schedulePolling()` 無法縮短退避倒數、`dropzone` 略過副檔名檢查與 `dragleave` 閃爍、cURL 預覽硬編碼檔名、`copy-curl-btn` 失敗未選取文字、`<details>` 使用 `toggle` 事件、`document.hidden` 背景空轉。
+  - 強化表單與操作安全：加入 `form.reportValidity()`、`Enter` / `Cmd+Enter` 送出、上傳取消鈕／`xhr.onabort`／`xhr.ontimeout`／`beforeunload` 保護、任務中止與刪除二段確認、運行中每秒耗時更新與任務選項標籤。
+  - 補齊無障礙屬性：`aria-controls="nav-rail"`、`aria-live="polite"`（`#job-list` 與 `#specimen-custom-output`）、`role="progressbar"`、成功/錯誤動態切換 `role="status"` / `role="alert"`。
+- **[site.webmanifest](src/OpenCCFontGenerator/web/static/site.webmanifest)** 與 **[robots.txt](src/OpenCCFontGenerator/web/static/robots.txt)**：修正 `short_name` 為「888 字體檔加工台」、拆分 `any` 與 `maskable` 圖示項目，並封鎖 `/api/v1/jobs` 與 `/api/v1/preview` 爬蟲存取。
+
+### Changed
+
+- **[docker-compose.yml](docker-compose.yml)**：將 `OPENCC_WEB_*` 資源與速率限制全面參數化為 `${VAR:-default}`、新增 `stop_grace_period: 20s`，並為 `watchtower` 補上基本記憶體/CPU/PID 上限與 `no-new-privileges`。
+- **[README.md](README.md)**、[PRODUCT.md](PRODUCT.md)、[DESIGN.md](DESIGN.md)：移除 `README.md` 殘留佔位文字、校正 `rotate90` 預設方向（`ccw` / `_Rotated90CCW`）與 API 參數名（`output_woff2`、`kobo_mode`）、補齊缺少的 CLI/API/環境變數說明與反代 CIDR 範例。
+
+---
+
 ## [2026-11-20]
 
 ### Added

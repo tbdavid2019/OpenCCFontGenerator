@@ -4,7 +4,11 @@ import subprocess
 import tempfile
 import sys
 
-from .font import apply_kobo_compatibility
+from .font import (
+    apply_kobo_compatibility,
+    decode_legacy_name_string,
+    encode_legacy_name_string,
+)
 
 def load_font_json(path, ttc_index=None):
     '''Load a font as a JSON object via otfccdump.'''
@@ -211,11 +215,18 @@ def process_rotation(input_path, output_path, ttc_index=None, center_x=None, cen
         font['hhea']['ascent'] = units_per_em
         font['hhea']['descent'] = 0
 
-    # 修改名稱
+    # 修改名稱（保留 Mac legacy base64 編碼紀錄結構，避免損毀字型 name 表）
     suffix = "Rotated90" if direction == 'cw' else "Rotated90CCW"
-    for item in font['name']:
-        if item['nameID'] in (1, 3, 4, 16):
-            item['nameString'] += f" {suffix}"
+    for item in font.get('name', ()):
+        if item.get('nameID') in (1, 3, 4, 16):
+            platform_id = item.get('platformID')
+            encoding_id = item.get('encodingID', item.get('platEncID'))
+            raw_name = item.get('nameString', '')
+            if platform_id == 1 and encoding_id != 0:
+                decoded = decode_legacy_name_string(raw_name)
+                item['nameString'] = encode_legacy_name_string(f"{decoded} {suffix}")
+            else:
+                item['nameString'] = f"{raw_name} {suffix}"
             
     if kobo_mode:
         apply_kobo_compatibility(font)

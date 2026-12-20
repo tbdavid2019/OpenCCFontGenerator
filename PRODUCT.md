@@ -24,16 +24,16 @@ Unlike runtime text-conversion scripts or naive codepoint remapping tools, this 
 
 ## Operating Context
 
-CJK font decompilation (`otfccdump`), GSUB injection, and recompilation (`otfccbuild`) typically take 15–60+ seconds per font and consume significant memory. The web and API layer operates asynchronously: clients upload source/fallback fonts to create a job, poll status and streaming build logs by `job_id`, and download single font outputs or `.zip` bundles once complete. Deployed via multi-arch Docker (`linux/amd64` and `linux/arm64` with `otfcc` v0.10.4 built from verified source) behind reverse proxies or directly for public self-hosted access.
+CJK font decompilation (`otfccdump`), GSUB injection, and recompilation (`otfccbuild`) typically take 15–60+ seconds per font and consume significant memory. The web and API layer operates asynchronously: clients upload source/fallback fonts to create a job, poll status and recent build logs (`log_tail`) by `job_id`, and download single font outputs or `.zip` bundles once complete. Deployed via multi-arch Docker (`linux/amd64` and `linux/arm64` with `otfcc` v0.10.4 built from verified source) behind reverse proxies or directly for public self-hosted access.
 
 ## Capabilities and Constraints
 
 - **Full Pipeline Coverage**:
-  1. **Single Font Conversion (`convert`)**: `s2t`, `twp`, `s2tw`, `s2hk`, `t2s`, `no_punc`, custom font name / version / TTC index, optional fallback font dual-upload (`merge_mode`: `opencc`/`universal`, `fill_charset`: `none`/`hant-common`/`opencc-hant`/`han`), `force_vertical`, `kobo`, `woff2`.
-  2. **90° Vertical Rotation (`rotate90`)**: `.ttf`/`.otf`/`.ttc` input, `cw`/`ccw` direction, Han+Bopomofo-only or rotate-all, `ttc_index`, `kobo`.
+  1. **Single Font Conversion (`convert`)**: `s2t`, `twp`, `s2tw`, `s2hk`, `t2s`, `no_punc`, custom font name / version / TTC index, optional fallback font dual-upload (`merge_mode`: `opencc`/`universal`, `fill_charset`: `none`/`hant-common`/`opencc-hant`/`han`), `force_vertical`, `kobo_mode`, `output_woff2`.
+  2. **90° Vertical Rotation (`rotate90`)**: `.ttf`/`.otf`/`.ttc` input, `cw`/`ccw` direction (default `ccw`), Han+Bopomofo-only or rotate-all, `ttc_index`, `kobo_mode`.
   3. **Webfont Packager (`webfont`)**: convert font to `.woff2` + `fonts.css` bundle (`.zip`) with custom CSS `font-family`.
   4. **Static CJK Family Batch (`static-family`)**: multi-file / archive upload of static font weights + optional multi-file / archive fallback fonts, producing a downloadable `.zip` bundle.
-  5. **Variable CJK Family Instantiation (`variable-family`)**: variable font (`fvar`/`wght`) + fallback weights archive/files, selectable weights (`Thin`..`Black`), producing a downloadable `.zip` bundle.
+  5. **Variable CJK Family Instantiation (`variable-family`)**: variable font (`fvar`/`wght`) + fallback weights archive/files matching `{prefix}-{Weight}.ttf/.otf`, selectable weights (`Thin`..`Black`), plus optional `no_punc`, `force_vertical`, `merge_mode`, `fill_charset`, `output_woff2`, and `kobo_mode`, producing a downloadable `.zip` bundle.
 - **Public Access & Resource Protections**: No login required; protected by configurable upload size caps, allowed font/archive extensions, single/multi-worker bounded concurrency queue, per-IP rate limiting, isolated per-job working directories, and automatic TTL cleanup of expired jobs/artifacts.
 - **Existing CLI Preservation**: Existing CLI entrypoints (`src/OpenCCFontGenerator/__main__.py`, `start.py`, `run.sh`, etc.) and unit tests must continue to work unchanged.
 

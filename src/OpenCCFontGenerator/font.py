@@ -4,6 +4,7 @@ import copy
 from datetime import date
 from itertools import chain, groupby
 import json
+import math
 import os
 from os import path
 import subprocess
@@ -757,8 +758,14 @@ def ensure_zh_tw_name_records(obj, fallback_family_name=None):
 
 def modify_metadata(obj, name_header_file=None, font_version=None, font_name=None, kobo_mode=False):
     if name_header_file and str(name_header_file).endswith('.json'):
-        style = next(item['nameString']
-                     for item in obj['name'] if item['nameID'] == 17)
+        names = obj.get('name', ())
+        style = next(
+            (item.get('nameString') for item in names if item.get('nameID') == 17 and item.get('nameString')),
+            None,
+        ) or next(
+            (item.get('nameString') for item in names if item.get('nameID') == 2 and item.get('nameString')),
+            'Regular',
+        )
         today = date.today().strftime('%b %d, %Y')
         if font_version is not None:
             name_header = build_name_header(name_header_file, style, str(font_version), today)
@@ -822,6 +829,8 @@ def modify_metadata(obj, name_header_file=None, font_version=None, font_name=Non
         apply_kobo_compatibility(obj)
 
     if font_version is not None:
+        if not math.isfinite(font_version) or font_version < 0 or font_version > 32767.999:
+            raise ValueError(f"無效的 font_version：{font_version}（必須為 0 至 32767.999 的有限數值）")
         obj['head']['fontRevision'] = font_version
 
 def apply_kobo_compatibility(obj):
@@ -1131,7 +1140,11 @@ def build_font(input_file, output_file, name_header_file=None, font_version=None
 
     # 8. Apply word/phrase conversions via GSUB ligatures
     for glyph_names_k, glyph_names_v in word_substitutions:
-        pseudo_glyph_name = 'pseu%X' % len(word2pseu_table)
+        pseudo_idx = len(word2pseu_table)
+        pseudo_glyph_name = 'pseu%X' % pseudo_idx
+        while pseudo_glyph_name in font['glyf']:
+            pseudo_idx += 1
+            pseudo_glyph_name = 'pseu%X' % pseudo_idx
         insert_empty_glyph(font, pseudo_glyph_name)
         word2pseu_table.append((glyph_names_k, pseudo_glyph_name))
         pseu2word_table.append((pseudo_glyph_name, glyph_names_v))

@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import ipaddress
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -51,6 +52,14 @@ STATIC_DIR = Path(__file__).resolve().parent / 'static'
 SERVICE_VERSION = '1.0.0'
 MULTIPART_OVERHEAD_BYTES = 4 * 1024 * 1024  # Bound headers, form fields, and MIME boundaries
 NO_STORE_HEADERS = {'Cache-Control': 'private, no-store'}
+KNOWN_JOB_POST_PATHS = frozenset({
+    '/api/v1/jobs/convert',
+    '/api/v1/jobs/rotate90',
+    '/api/v1/jobs/webfont',
+    '/api/v1/jobs/static-family',
+    '/api/v1/jobs/variable-family',
+})
+MAX_NAME_HEADER_JSON_BYTES = 2 * 1024 * 1024
 
 ConfigChoice = Literal['s2t', 'twp', 's2tw', 's2hk', 't2s']
 MergeModeChoice = Literal['opencc', 'universal']
@@ -79,7 +88,10 @@ def _parse_trusted_networks(entries: Tuple[str, ...]) -> List[Union[ipaddress.IP
 
 def _normalize_ip(raw: str) -> Optional[str]:
     try:
-        return ipaddress.ip_address(raw.strip()).compressed
+        addr = ipaddress.ip_address(raw.strip())
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
+        return addr.compressed
     except ValueError:
         return None
 
@@ -89,9 +101,20 @@ def _is_trusted_ip(ip_str: str, networks: List[Union[ipaddress.IPv4Network, ipad
         return False
     try:
         addr = ipaddress.ip_address(ip_str.strip())
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
     except ValueError:
         return False
     return any(addr in net for net in networks)
+
+
+def _header_values(scope: Dict[str, Any], target_name: bytes) -> List[str]:
+    lowered = target_name.lower()
+    values: List[str] = []
+    for key, val in scope.get('headers') or ():
+        if key.lower() == lowered:
+            values.append(val.decode('latin-1'))
+    return values
 
 
 def _client_ip_from_scope(
@@ -106,19 +129,19 @@ def _client_ip_from_scope(
     if not trust_proxy or not trusted_networks or not _is_trusted_ip(peer_host, trusted_networks):
         return peer_host
 
-    headers: Dict[bytes, bytes] = dict(scope.get('headers') or [])
-    raw_xff = headers.get(b'x-forwarded-for')
-    if raw_xff:
-        hops = [h.strip() for h in raw_xff.decode('latin-1').split(',') if h.strip()]
+    xff_values = _header_values(scope, b'x-forwarded-for')
+    if xff_values:
+        joined_xff = ', '.join(xff_values)
+        hops = [h.strip() for h in joined_xff.split(',') if h.strip()]
         if hops:
             for hop in reversed(hops):
                 if not _is_trusted_ip(hop, trusted_networks):
                     return _normalize_ip(hop) or peer_host
             return _normalize_ip(hops[0]) or peer_host
 
-    raw_xri = headers.get(b'x-real-ip')
-    if raw_xri:
-        return _normalize_ip(raw_xri.decode('latin-1')) or peer_host
+    xri_values = _header_values(scope, b'x-real-ip')
+    if xri_values:
+        return _normalize_ip(xri_values[-1]) or peer_host
 
     return peer_host
 
@@ -133,12 +156,45 @@ async def _send_json_error(
     raw_headers: List[Tuple[bytes, bytes]] = [
         (b'content-type', b'application/json; charset=utf-8'),
         (b'content-length', str(len(payload)).encode('ascii')),
+        (b'cache-control', b'private, no-store'),
+        (b'x-content-type-options', b'nosniff'),
     ]
     if headers:
         for k, v in headers.items():
             raw_headers.append((k.lower().encode('latin-1'), v.encode('latin-1')))
     await send({'type': 'http.response.start', 'status': status_code, 'headers': raw_headers})
     await send({'type': 'http.response.body', 'body': payload})
+
+
+class SecurityHeadersMiddleware:
+    """Attach baseline defensive HTTP security headers to every response."""
+
+    _BASE_HEADERS: Tuple[Tuple[bytes, bytes], ...] = (
+        (b'x-content-type-options', b'nosniff'),
+        (b'x-frame-options', b'DENY'),
+        (b'referrer-policy', b'strict-origin-when-cross-origin'),
+        (b'permissions-policy', b'camera=(), microphone=(), geolocation=()'),
+    )
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get('type') != 'http':
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Dict[str, Any]) -> None:
+            if message.get('type') == 'http.response.start':
+                existing = list(message.get('headers') or [])
+                existing_names = {k.lower() for k, _ in existing}
+                for key, value in self._BASE_HEADERS:
+                    if key not in existing_names:
+                        existing.append((key, value))
+                message = {**message, 'headers': existing}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
 
 
 class UploadGuardMiddleware:
@@ -159,13 +215,45 @@ class UploadGuardMiddleware:
         self.trusted_networks = _parse_trusted_networks(settings.trusted_proxies)
 
     async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
+        path = str(scope.get('path', ''))
         if (
             scope.get('type') != 'http'
             or scope.get('method') != 'POST'
-            or not str(scope.get('path', '')).startswith('/api/v1/jobs/')
+            or path not in KNOWN_JOB_POST_PATHS
         ):
             await self.app(scope, receive, send)
             return
+
+        cl_values = _header_values(scope, b'content-length')
+        content_length: Optional[int] = None
+        if cl_values:
+            parsed_lengths: Set[int] = set()
+            for raw_cl in cl_values:
+                for piece in raw_cl.split(','):
+                    cleaned = piece.strip()
+                    if not cleaned:
+                        continue
+                    try:
+                        val = int(cleaned)
+                    except ValueError:
+                        await _send_json_error(send, status_code=400, detail='無效的 Content-Length 標頭。')
+                        return
+                    if val < 0:
+                        await _send_json_error(send, status_code=400, detail='無效的 Content-Length 標頭。')
+                        return
+                    parsed_lengths.add(val)
+            if len(parsed_lengths) > 1:
+                await _send_json_error(send, status_code=400, detail='衝突的 Content-Length 標頭。')
+                return
+            if parsed_lengths:
+                content_length = next(iter(parsed_lengths))
+            if content_length is not None and content_length > self.max_body_bytes:
+                await _send_json_error(
+                    send,
+                    status_code=413,
+                    detail=f'請求內容超過單次上傳上限（{self.settings.max_total_upload_mb} MB）。',
+                )
+                return
 
         ip = _client_ip_from_scope(scope, self.settings.trust_proxy_headers, self.trusted_networks)
         res = self.limiter.check_and_record(ip)
@@ -178,27 +266,8 @@ class UploadGuardMiddleware:
             )
             return
 
-        headers = dict(scope.get('headers') or [])
-        raw_cl = headers.get(b'content-length')
-        if raw_cl is not None:
-            try:
-                content_length = int(raw_cl.decode('ascii').strip())
-            except ValueError:
-                await _send_json_error(send, status_code=400, detail='無效的 Content-Length 標頭。')
-                return
-            if content_length < 0:
-                await _send_json_error(send, status_code=400, detail='無效的 Content-Length 標頭。')
-                return
-            if content_length > self.max_body_bytes:
-                await _send_json_error(
-                    send,
-                    status_code=413,
-                    detail=f'請求內容超過單次上傳上限（{self.settings.max_total_upload_mb} MB）。',
-                )
-                return
-
         try:
-            release_upload_slot = self.manager.acquire_upload_slot()
+            release_upload_slot = self.manager.acquire_upload_slot(expected_bytes=content_length)
         except HTTPException as exc:
             await _send_json_error(send, status_code=exc.status_code, detail=str(exc.detail))
             return
@@ -267,7 +336,40 @@ def _is_cache_ready() -> bool:
         PACKAGE_ROOT / 'opencc_data' / 'Var_tw.txt',
         PACKAGE_ROOT / 'opencc_data' / 'Var_hk.txt',
     )
-    return all(p.is_file() for p in required)
+    if not all(p.is_file() for p in required):
+        return False
+    cache_ver = (PACKAGE_ROOT / 'cache' / '.cache_version').read_text(encoding='utf-8').strip()
+    data_ver = (PACKAGE_ROOT / 'opencc_data' / '.opencc_data_version').read_text(encoding='utf-8').strip()
+    return bool(cache_ver and data_ver and cache_ver == data_ver)
+
+
+def _validate_font_version(font_version: Optional[float]) -> Optional[float]:
+    if font_version is None:
+        return None
+    if not math.isfinite(font_version) or font_version < 0 or font_version > 32767.999:
+        raise HTTPException(
+            status_code=400,
+            detail='font_version 必須為 0 至 32767.999 之間的有限數值。',
+        )
+    return font_version
+
+
+def _validate_name_header_json(json_path: Path) -> None:
+    try:
+        parsed = json.loads(json_path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail='名稱 JSON 設定檔格式無效，無法解析 UTF-8 JSON。') from exc
+
+    if not isinstance(parsed, list) or not parsed:
+        raise HTTPException(status_code=400, detail='名稱 JSON 設定檔必須為非空陣列（list of name records）。')
+    for idx, item in enumerate(parsed):
+        if not isinstance(item, dict):
+            raise HTTPException(status_code=400, detail=f'名稱 JSON 設定檔第 {idx + 1} 筆紀錄必須為物件。')
+        if not isinstance(item.get('nameString'), str):
+            raise HTTPException(status_code=400, detail=f'名稱 JSON 設定檔第 {idx + 1} 筆缺少字串欄位 nameString。')
+        for id_key in ('platformID', 'encodingID', 'languageID', 'nameID'):
+            if id_key in item and (isinstance(item[id_key], bool) or not isinstance(item[id_key], int)):
+                raise HTTPException(status_code=400, detail=f'名稱 JSON 設定檔第 {idx + 1} 筆欄位 {id_key} 必須為整數。')
 
 
 def _validate_safe_prefix(value: Optional[str], label: str) -> Optional[str]:
@@ -375,6 +477,7 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
 
     # Guard runs inside CORS so 413/429/503 responses still carry CORS headers while running before multipart parsing
     application.add_middleware(UploadGuardMiddleware, settings=cfg, limiter=limiter, manager=manager)
+    application.add_middleware(SecurityHeadersMiddleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=list(cfg.cors_allow_origins),
@@ -508,6 +611,7 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
         output_woff2: Annotated[bool, Form()] = False,
         kobo_mode: Annotated[bool, Form()] = False,
     ):
+        validated_version = _validate_font_version(font_version)
         release_upload_slot = request.scope.get('opencc_upload_release')
         job_id, job_dir = manager.create_job_dir(already_admitted=release_upload_slot is not None)
         inputs_dir = job_dir / 'inputs'
@@ -528,8 +632,9 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
             nh_path = None
             if name_header_file and name_header_file.filename:
                 nh_path, _ = await save_upload_file_checked(
-                    name_header_file, inputs_dir / 'meta', JSON_EXTENSIONS, '名稱 JSON 設定檔', 2 * 1024 * 1024, remaining,
+                    name_header_file, inputs_dir / 'meta', JSON_EXTENSIONS, '名稱 JSON 設定檔', MAX_NAME_HEADER_JSON_BYTES, remaining,
                 )
+                _validate_name_header_json(nh_path)
 
             effective_fill = fill_charset if fb_path else 'none'
             spec = {
@@ -539,7 +644,7 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
                 'params': {
                     'config': config,
                     'font_name': font_name.strip() if font_name and font_name.strip() else None,
-                    'font_version': font_version,
+                    'font_version': validated_version,
                     'ttc_index': ttc_index,
                     'merge_mode': merge_mode,
                     'fill_charset': effective_fill,
@@ -553,6 +658,8 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
                 'source_filename': src_path.name,
                 'fallback_filename': fb_path.name if fb_path else None,
                 'config': config,
+                'merge_mode': merge_mode if fb_path else None,
+                'fill_charset': effective_fill,
                 'no_punc': no_punc,
                 'force_vertical': force_vertical,
                 'output_woff2': output_woff2,
@@ -704,8 +811,13 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
                 'source_count': len(src_list),
                 'fallback_count': len(fb_list),
                 'config': config,
+                'merge_mode': merge_mode if fb_list else None,
+                'fill_charset': fill_charset if fb_list else 'none',
+                'no_punc': no_punc,
+                'force_vertical': force_vertical,
                 'family_name_prefix': spec['params']['family_name_prefix'],
                 'output_woff2': output_woff2,
+                'kobo_mode': kobo_mode,
             }
             return manager.submit_job(job_id, 'static-family', spec, summary, release_upload_slot=release_upload_slot)
         except BaseException:
@@ -724,6 +836,10 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
         fallback_files: Annotated[List[UploadFile], File(description='對應字重備用字型群（多檔或 .zip，例如 NotoSansTC-Regular.ttf）')],
         fallback_prefix: Annotated[str, Form(max_length=80)] = 'NotoSansTC',
         config: Annotated[ConfigChoice, Form()] = 's2t',
+        merge_mode: Annotated[MergeModeChoice, Form()] = 'universal',
+        fill_charset: Annotated[FillCharsetChoice, Form()] = 'hant-common',
+        no_punc: Annotated[bool, Form()] = False,
+        force_vertical: Annotated[bool, Form()] = False,
         weights: Annotated[Optional[str], Form(description='逗號分隔字重，例如 Regular,Medium,Bold；留空則產生全部 9 種字重')] = None,
         output_woff2: Annotated[bool, Form()] = False,
         family_name_prefix: Annotated[Optional[str], Form(max_length=100)] = None,
@@ -770,6 +886,10 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
                 'params': {
                     'fallback_prefix': clean_prefix,
                     'config': config,
+                    'merge_mode': merge_mode,
+                    'fill_charset': fill_charset,
+                    'no_punc': no_punc,
+                    'force_vertical': force_vertical,
                     'weights': selected_weights,
                     'output_woff2': output_woff2,
                     'family_name_prefix': family_name_prefix.strip() if family_name_prefix and family_name_prefix.strip() else None,
@@ -782,6 +902,12 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
                 'fallback_prefix': spec['params']['fallback_prefix'],
                 'weights': selected_weights or VALID_WEIGHT_NAMES,
                 'config': config,
+                'merge_mode': merge_mode,
+                'fill_charset': fill_charset,
+                'no_punc': no_punc,
+                'force_vertical': force_vertical,
+                'output_woff2': output_woff2,
+                'kobo_mode': kobo_mode,
             }
             return manager.submit_job(job_id, 'variable-family', spec, summary, release_upload_slot=release_upload_slot)
         except BaseException:

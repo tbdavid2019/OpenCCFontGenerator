@@ -132,6 +132,16 @@ html, body {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
   min-height: 100vh;
+  /* Ensure deep-navy rail column always visually spans full document height even when sticky rail is shorter than page */
+  background: linear-gradient(
+    to right,
+    var(--bg-rail) 0,
+    var(--bg-rail) 271px,
+    var(--border-rail) 271px,
+    var(--border-rail) 272px,
+    var(--bg-ground) 272px,
+    var(--bg-ground) 100%
+  );
 }
 
 /* Left Rail */
@@ -179,6 +189,8 @@ html, body {
   color: var(--ink-rail-muted);
   margin-top: 2px;
   font-family: var(--font-mono);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .mode-nav {
@@ -509,6 +521,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  cursor: pointer;
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
@@ -626,6 +639,65 @@ html, body {
   margin-bottom: 6px;
 }
 
+.field-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.field-group-header .field-group-label {
+  margin-bottom: 0;
+}
+
+.preset-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.field-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.field-hint code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--bg-code);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.field-hint-warn {
+  color: var(--state-warn);
+  background: var(--state-warn-bg);
+  border: 1px solid var(--state-warn-border);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.inline-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-file-row input[type="file"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.field-box select:disabled,
+.field-box input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .field-box input[type="text"],
 .field-box input[type="number"],
 .field-box select {
@@ -740,6 +812,12 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+}
+
+.advanced-panel summary::-webkit-details-marker,
+.api-snippet-box summary::-webkit-details-marker {
+  display: none;
 }
 
 .advanced-panel summary::after,
@@ -748,6 +826,7 @@ html, body {
   font-family: var(--font-mono);
   font-size: 14px;
   color: var(--ink-secondary);
+  flex-shrink: 0;
 }
 
 .advanced-panel[open] summary::after,
@@ -825,6 +904,13 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.upload-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .upload-progress-wrap[hidden] {
@@ -1027,7 +1113,20 @@ html, body {
 }
 
 .job-line.is-running .job-line-fill {
-  background: var(--deep-blue);
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--deep-blue) 0px,
+    var(--deep-blue) 8px,
+    #2B527A 8px,
+    #2B527A 16px
+  );
+  background-size: 22.6px 2px;
+  animation: job-progress-glide 900ms linear infinite;
+}
+
+@keyframes job-progress-glide {
+  from { background-position: 0 0; }
+  to { background-position: 22.6px 0; }
 }
 
 .job-line.is-queued .job-line-fill {
@@ -1035,8 +1134,25 @@ html, body {
   background: var(--state-warn);
 }
 
-.job-line.is-failed .job-line-fill {
+.job-line.is-failed .job-line-fill,
+.job-line.is-cancelled .job-line-fill {
   background: var(--state-err);
+}
+
+.job-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.job-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--bg-code);
+  color: var(--ink-secondary);
 }
 
 .job-meta-row {
@@ -1134,6 +1250,13 @@ html, body {
 .btn-delete-job:hover {
   color: var(--state-err);
   background: var(--state-err-bg);
+}
+
+.btn-delete-job.is-confirming {
+  border-color: var(--state-err-border);
+  background: var(--state-err-bg);
+  color: var(--state-err);
+  font-weight: 600;
 }
 
 .icon-btn {
@@ -1244,11 +1367,15 @@ html, body {
     border-right: none;
     border-bottom: 1px solid var(--border-hairline);
   }
+  .field-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
+    background: var(--bg-ground);
   }
   .mobile-only {
     display: grid;
@@ -1336,6 +1463,18 @@ html, body {
     flex-direction: column;
     align-items: stretch;
   }
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .btn-download,
+  .btn-clear,
+  .btn-delete-job,
+  .btn-artifact,
+  .weight-pill,
+  .btn-outline {
+    min-height: 44px;
+  }
 }
 
 @media (forced-colors: active) {
@@ -1363,8 +1502,16 @@ html, body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .job-line.is-running .job-line-fill {
+    animation: none !important;
+    background: var(--deep-blue) !important;
   }
 }

@@ -67,9 +67,25 @@ def collect_source_fonts(input_path):
 
 
 def detect_weight_from_filename(filename):
-    normalized = re.sub(r"[^a-z0-9]+", "", path.basename(filename).lower())
+    stem = path.splitext(path.basename(filename))[0]
+    # Split on separators and camelCase boundaries (e.g. Something-Bold, NotoSansSemiBold)
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", stem)
+    tokens = [t.lower() for t in re.split(r"[^A-Za-z0-9]+", spaced) if t]
+    token_set = set(tokens)
+    joined_pairs = {
+        tokens[i] + tokens[i + 1]
+        for i in range(len(tokens) - 1)
+    }
+
+    # First pass: exact token or adjacent-pair match (prevents "thin" in "Something" or "book" in "Bookman")
     for alias_norm, canonical_name in _SORTED_WEIGHT_ALIASES:
-        if alias_norm in normalized:
+        if alias_norm in token_set or alias_norm in joined_pairs:
+            return canonical_name
+
+    # Second pass: suffix fallback only for longer unambiguous weight aliases (e.g. SourceHanSansBold)
+    normalized = re.sub(r"[^a-z0-9]+", "", stem.lower())
+    for alias_norm, canonical_name in _SORTED_WEIGHT_ALIASES:
+        if len(alias_norm) >= 5 and normalized.endswith(alias_norm):
             return canonical_name
     return "Regular"
 

@@ -4,9 +4,24 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+import ipaddress
 import threading
 import time
 from typing import Deque, Dict, Optional
+
+
+def _normalize_rate_limit_key(key: str) -> str:
+    """Bucket IPv6 addresses to /64 prefixes to prevent address-rotation eviction."""
+    try:
+        addr = ipaddress.ip_address(key.strip())
+    except ValueError:
+        return key
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            return addr.ipv4_mapped.compressed
+        net = ipaddress.IPv6Network(f'{addr}/64', strict=False)
+        return str(net)
+    return addr.compressed
 
 
 @dataclass(frozen=True)
@@ -50,9 +65,10 @@ class SlidingWindowRateLimiter:
 
         current = time.monotonic() if now is None else now
         cutoff = current - self.window_seconds
+        bucket_key = _normalize_rate_limit_key(key)
 
         with self._lock:
-            bucket = self._hits.get(key)
+            bucket = self._hits.get(bucket_key)
             if bucket is None:
                 if len(self._hits) >= self.max_keys:
                     self._prune_stale_unlocked(cutoff, current)
@@ -63,7 +79,7 @@ class SlidingWindowRateLimiter:
                         )[0]
                         del self._hits[oldest_key]
                 bucket = deque()
-                self._hits[key] = bucket
+                self._hits[bucket_key] = bucket
 
             while bucket and bucket[0] <= cutoff:
                 bucket.popleft()

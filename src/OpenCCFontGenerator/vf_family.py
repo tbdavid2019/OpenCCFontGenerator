@@ -106,6 +106,10 @@ def build_variable_cjk_family(
     family_name_prefix=None,
     weights=None,
     kobo_mode=False,
+    merge_mode="universal",
+    fill_charset="hant-common",
+    no_punc=False,
+    force_vertical=False,
 ):
     axis_bounds = detect_variable_axis_bounds(input_file)
     if "wght" not in axis_bounds:
@@ -159,8 +163,10 @@ def build_variable_cjk_family(
                 output_file=output_file,
                 config=config,
                 fallback_font=fallback_font,
-                merge_mode="universal",
-                fill_charset="hant-common",
+                merge_mode=merge_mode,
+                fill_charset=fill_charset,
+                no_punc=no_punc,
+                force_vertical=force_vertical,
                 output_woff2=output_woff2,
                 font_name=f"{family_name_prefix} {display_name}" if family_name_prefix else None,
                 kobo_mode=kobo_mode,

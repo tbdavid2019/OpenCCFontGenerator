@@ -14,7 +14,7 @@ Captured from the built Web Workbench (`src/OpenCCFontGenerator/web/static/index
 - `--bg-surface`: `#FFFEFA` (header bars, specimen strip, form panels, job cards, and site footer)
 - `--bg-subpanel`: `#FFF9E8` (warm cream input fills and right job queue ledger)
 - `--bg-rail`: `#17324D` (fixed deep-navy left navigation rail; `#0F2337` for worker log terminal)
-- `--ink-primary`: `#2B251A`, `--ink-heading`: `#17324D`, `--ink-secondary`: `#594E36`, `--ink-muted`: `#665A40` (all >= 6.4:1 contrast on paper/cream surfaces)
+- `--ink-primary`: `#2B251A`, `--ink-heading`: `#17324D`, `--ink-secondary`: `#594E36`, `--ink-muted`: `#665A40` (all >= 6.4:1 contrast on paper `#FFFEFA` / cream `#FFF9E8` surfaces; `#665A40` is ~6.09:1 on `--bg-ground` `#FFF2D1`)
 - `--border-hairline`: `#D6BC7C` (`1px` structural grid dividers), `--border-control`: `#877653` / `--border-strong`: `#7A6A49` (WCAG 1.4.11 >= 3:1 control boundaries)
 - State roles: `--state-ok` (`#1B5329`), `--state-warn` (`#854700`), `--state-err` (`#8F3511`)
 
@@ -28,7 +28,7 @@ Captured from the built Web Workbench (`src/OpenCCFontGenerator/web/static/index
 - **Desktop Shell (`> 1180px`)**: `272px` deep-navy left rail + flexible main column (`64px` topbar, `70px` live OpenCC Specimen Strip, `1fr | 400px` split workspace separating form inputs on the left from the async job ledger on the right, plus a semantic `.site-footer` crediting `david888.com 技術提供`).
 - **Tablet (`<= 1180px`)**: Single-column workspace stacking job ledger below the form pane.
 - **Mobile (`<= 900px`)**: Off-canvas navigation drawer triggered from topbar menu button; single-column form grids (`minmax(0, 1fr)`).
-- **Signature Specimen Strip**: Real-time `/api/v1/preview` conversion strip reacting to active `config` (`s2t`, `twp`, `s2tw`, `s2hk`, `t2s`), `no_punc`, and custom phrase input.
+- **Signature Specimen Strip**: Real-time `/api/v1/preview` conversion strip reacting to active `config` (`s2t`, `twp`, `s2tw`, `s2hk`, `t2s`), `no_punc`, and custom phrase input (displaying all 8 pairs including `“你好”`, or concise mode explanations on `rotate90` / `webfont`).
 
 ## Motion & States
 
