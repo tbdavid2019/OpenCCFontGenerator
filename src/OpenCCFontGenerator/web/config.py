@@ -46,6 +46,7 @@ class WebSettings:
     job_timeout_seconds: int = 600
     cleanup_interval_seconds: int = 60
     rate_limit_per_min: int = 12
+    enable_full_google_fonts: bool = True
     trust_proxy_headers: bool = False
     trusted_proxies: Tuple[str, ...] = ()
     cors_allow_origins: Tuple[str, ...] = ('*',)
@@ -90,6 +91,7 @@ class WebSettings:
             job_timeout_seconds=_env_int('OPENCC_WEB_JOB_TIMEOUT_SECONDS', 600, minimum=30),
             cleanup_interval_seconds=_env_int('OPENCC_WEB_CLEANUP_INTERVAL_SECONDS', 60, minimum=10),
             rate_limit_per_min=_env_int('OPENCC_WEB_RATE_LIMIT_PER_MIN', 12, minimum=0),
+            enable_full_google_fonts=_env_bool('OPENCC_WEB_ENABLE_FULL_GOOGLE_FONTS', True),
             trust_proxy_headers=_env_bool('OPENCC_WEB_TRUST_PROXY_HEADERS', False),
             trusted_proxies=proxies,
             cors_allow_origins=origins,

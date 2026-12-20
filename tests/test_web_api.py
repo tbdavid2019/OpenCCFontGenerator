@@ -889,6 +889,48 @@ class WebApiTests(unittest.TestCase):
         finally:
             jm.shutdown()
 
+    def test_full_google_fonts_catalog_cache_and_kill_switch(self):
+        from OpenCCFontGenerator.web.cloud_fonts import CloudFontManager
+
+        disabled_settings = WebSettings(
+            storage_dir=Path(self.tmpdir.name) / 'cf_disabled',
+            enable_full_google_fonts=False,
+        )
+        disabled_app = create_app(disabled_settings)
+        with TestClient(disabled_app) as client:
+            cat = client.get('/api/v1/cloud-fonts').json()
+            self.assertFalse(cat['full_enabled'])
+            self.assertEqual(client.get('/api/v1/cloud-fonts/full').status_code, 403)
+
+        # Verify on-demand full catalog serves from 7-day disk cache without hitting Google
+        fake_catalog = [{
+            'id': 'gf:notosansjp',
+            'family': 'Noto Sans JP',
+            'category': 'cjk-sc',
+            'filename': 'NotoSansJP.ttf',
+            'variable': True,
+            'axes': ['wght'],
+            'size_mb': 9.15,
+            'roles': ['source', 'fallback', 'vf-fallback'],
+            'license': 'OFL / Open Source',
+            'note': 'Sans Serif · 日文',
+            'popularity': 9,
+        }]
+        cf_mgr = CloudFontManager(self.settings.storage_dir, enable_full_catalog=True)
+        cf_mgr.cache_dir.mkdir(parents=True, exist_ok=True)
+        (cf_mgr.cache_dir / 'google_fonts_full.json').write_text(
+            json.dumps({'fetched_at': time.time(), 'fonts': fake_catalog}),
+            encoding='utf-8',
+        )
+        with TestClient(self.app) as client:
+            with patch.object(CloudFontManager, '_fetch_full_catalog_from_google', side_effect=AssertionError('must use disk cache')):
+                resp = client.get('/api/v1/cloud-fonts/full')
+                self.assertEqual(resp.status_code, 200)
+                data = resp.json()
+                self.assertTrue(data['full_cached'])
+                self.assertEqual(data['fonts'][0]['id'], 'gf:notosansjp')
+                self.assertEqual(cf_mgr.get_entry('gf:notosansjp').family, 'Noto Sans JP')
+
 
 if __name__ == '__main__':
     unittest.main()

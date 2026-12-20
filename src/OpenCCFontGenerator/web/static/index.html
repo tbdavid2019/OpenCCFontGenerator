@@ -631,8 +631,12 @@
         <button type="button" class="cloud-tab" data-cloud-cat="cjk-tc" role="tab" aria-selected="false">CJK 繁體</button>
         <button type="button" class="cloud-tab" data-cloud-cat="latin" role="tab" aria-selected="false">西文</button>
       </div>
-      <input id="cloud-search" type="search" placeholder="搜尋字體…" autocomplete="off">
+      <div class="cloud-search-wrap">
+        <button type="button" id="cloud-full-toggle" class="cloud-full-btn" hidden>載入完整字庫</button>
+        <input id="cloud-search" type="search" placeholder="搜尋字體…" autocomplete="off">
+      </div>
     </div>
+    <div id="cloud-font-status" class="cloud-font-status" hidden></div>
     <div id="cloud-font-list" class="cloud-font-list"></div>
   </dialog>
 

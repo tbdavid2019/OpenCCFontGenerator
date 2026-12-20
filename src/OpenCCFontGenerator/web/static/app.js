@@ -79,6 +79,9 @@ const state = {
   droppedFiles: new Map(),
   cloudSelections: new Map(), // dropKey -> { entry, weight }
   cloudCatalog: [],
+  cloudFullCatalog: null,
+  cloudFullEnabled: false,
+  cloudFullMode: false, // OFF by default: only fetch 1,900+ catalog when user clicks toggle
   cloudTarget: null, // { dropKey, role, vfOnly }
   cloudCategory: 'all',
   jobIds: loadStoredJobIds(),
@@ -1397,18 +1400,93 @@ async function loadCloudCatalog() {
     if (!resp.ok) return;
     const data = await resp.json();
     state.cloudCatalog = Array.isArray(data.fonts) ? data.fonts : [];
+    state.cloudFullEnabled = Boolean(data.full_enabled);
+    const fullBtn = document.getElementById('cloud-full-toggle');
+    if (fullBtn) {
+      fullBtn.hidden = !state.cloudFullEnabled;
+      syncFullCatalogButton();
+    }
   } catch {
     state.cloudCatalog = [];
   }
 }
 
+function syncFullCatalogButton() {
+  const fullBtn = document.getElementById('cloud-full-toggle');
+  if (!fullBtn) return;
+  fullBtn.classList.toggle('is-active', state.cloudFullMode);
+  fullBtn.textContent = state.cloudFullMode ? '切回精選 20 款' : '載入完整字庫';
+}
+
+async function toggleFullCloudCatalog() {
+  const fullBtn = document.getElementById('cloud-full-toggle');
+  const statusEl = document.getElementById('cloud-font-status');
+  if (state.cloudFullMode) {
+    state.cloudFullMode = false;
+    if (statusEl) statusEl.hidden = true;
+    syncFullCatalogButton();
+    renderCloudFontList();
+    return;
+  }
+
+  if (state.cloudFullCatalog) {
+    state.cloudFullMode = true;
+    syncFullCatalogButton();
+    renderCloudFontList();
+    return;
+  }
+
+  if (fullBtn) {
+    fullBtn.disabled = true;
+    fullBtn.textContent = '載入中…';
+  }
+  if (statusEl) {
+    statusEl.textContent = '正在向伺服器載入完整 Google Fonts 目錄（伺服器快取 7 天）…';
+    statusEl.hidden = false;
+  }
+  try {
+    const resp = await fetch('/api/v1/cloud-fonts/full');
+    if (!resp.ok) {
+      let msg = `無法載入完整字庫（HTTP ${resp.status}）`;
+      try {
+        const err = await resp.json();
+        if (err?.detail) msg = err.detail;
+      } catch {
+        // ignore JSON parse errors
+      }
+      if (statusEl) {
+        statusEl.textContent = msg;
+        statusEl.hidden = false;
+      }
+      return;
+    }
+    const data = await resp.json();
+    state.cloudFullCatalog = Array.isArray(data.fonts) ? data.fonts : [];
+    state.cloudFullMode = true;
+    syncFullCatalogButton();
+    renderCloudFontList();
+  } catch {
+    if (statusEl) {
+      statusEl.textContent = '網路異常，暫時無法載入完整字庫。';
+      statusEl.hidden = false;
+    }
+  } finally {
+    if (fullBtn) {
+      fullBtn.disabled = false;
+      syncFullCatalogButton();
+    }
+  }
+}
+
 function renderCloudFontList() {
   const listEl = document.getElementById('cloud-font-list');
+  const statusEl = document.getElementById('cloud-font-status');
   const query = (document.getElementById('cloud-search')?.value || '').trim().toLowerCase();
   const target = state.cloudTarget;
   if (!listEl || !target) return;
 
-  const filtered = state.cloudCatalog.filter((entry) => {
+  const sourceList = state.cloudFullMode && state.cloudFullCatalog ? state.cloudFullCatalog : state.cloudCatalog;
+  const filtered = sourceList.filter((entry) => {
     if (target.role && !entry.roles.includes(target.role)) return false;
     if (target.vfOnly && !entry.variable) return false;
     if (state.cloudCategory !== 'all' && entry.category !== state.cloudCategory) return false;
@@ -1419,16 +1497,28 @@ function renderCloudFontList() {
     return true;
   });
 
+  if (statusEl) {
+    if (state.cloudFullMode && state.cloudFullCatalog) {
+      statusEl.textContent = filtered.length > 60
+        ? `完整字庫共 ${filtered.length} 款符合，目前顯示前 60 款熱門字體，請輸入關鍵字縮小範圍。`
+        : `完整字庫共 ${filtered.length} 款符合。`;
+      statusEl.hidden = false;
+    } else {
+      statusEl.hidden = true;
+    }
+  }
+
   listEl.innerHTML = '';
-  if (!filtered.length) {
+  const visible = state.cloudFullMode ? filtered.slice(0, 60) : filtered;
+  if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'cloud-empty';
-    empty.textContent = state.cloudCatalog.length ? '沒有符合條件的雲端字體' : '無法載入雲端字庫清單';
+    empty.textContent = sourceList.length ? '沒有符合條件的雲端字體' : '無法載入雲端字庫清單';
     listEl.appendChild(empty);
     return;
   }
 
-  filtered.forEach((entry) => {
+  visible.forEach((entry) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'cloud-font-item';
@@ -1531,6 +1621,7 @@ function setupCloudDialog() {
   });
 
   document.getElementById('cloud-search')?.addEventListener('input', renderCloudFontList);
+  document.getElementById('cloud-full-toggle')?.addEventListener('click', toggleFullCloudCatalog);
 }
 
 function init() {

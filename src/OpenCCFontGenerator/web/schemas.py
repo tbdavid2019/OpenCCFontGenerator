@@ -86,6 +86,9 @@ class CloudFontCatalogResponse(BaseModel):
     """Curated allowlisted Google Fonts catalog served by the backend."""
 
     fonts: List[CloudFontItem]
+    full_enabled: bool = True
+    full_cached: bool = False
+    total_count: int = 0
 
 
 class ServiceCapabilitiesResponse(BaseModel):

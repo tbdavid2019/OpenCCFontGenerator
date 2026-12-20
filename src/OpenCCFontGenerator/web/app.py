@@ -452,8 +452,9 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     cfg = settings or WebSettings.from_env()
     manager = JobManager(cfg)
-    cloud_fonts = CloudFontManager(cfg.storage_dir)
+    cloud_fonts = CloudFontManager(cfg.storage_dir, enable_full_catalog=cfg.enable_full_google_fonts)
     limiter = SlidingWindowRateLimiter(cfg.rate_limit_per_min)
+    full_catalog_limiter = SlidingWindowRateLimiter(6)
     extract_semaphore = anyio.Semaphore(max(1, min(2, cfg.max_concurrent_uploads)))
 
     @asynccontextmanager
@@ -597,7 +598,38 @@ def create_app(settings: Optional[WebSettings] = None) -> FastAPI:
     @application.get('/api/v1/cloud-fonts', response_model=CloudFontCatalogResponse, tags=['Cloud Fonts'])
     def list_cloud_fonts():
         """Return curated Google Fonts (OFL) allowlist with current cache status."""
-        return CloudFontCatalogResponse(fonts=cloud_fonts.list_catalog())
+        items = cloud_fonts.list_catalog()
+        return CloudFontCatalogResponse(
+            fonts=items,
+            full_enabled=cloud_fonts.enable_full_catalog,
+            full_cached=cloud_fonts.is_full_catalog_cached(),
+            total_count=len(items),
+        )
+
+    @application.get('/api/v1/cloud-fonts/full', response_model=CloudFontCatalogResponse, tags=['Cloud Fonts'])
+    async def list_full_cloud_fonts(request: Request):
+        """On-demand full Google Fonts catalog (off by default in UI; 7-day disk cache)."""
+        if not cloud_fonts.enable_full_catalog:
+            raise HTTPException(status_code=403, detail='伺服器管理者已停用完整 Google Fonts 目錄。')
+        ip = _client_ip_from_scope(
+            request.scope,
+            cfg.trust_proxy_headers,
+            _parse_trusted_networks(cfg.trusted_proxies),
+        )
+        res = full_catalog_limiter.check_and_record(ip)
+        if not res.allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f'請求過於頻繁，請於 {res.retry_after} 秒後再試。',
+                headers={'Retry-After': str(res.retry_after)},
+            )
+        items = await anyio.to_thread.run_sync(cloud_fonts.get_full_catalog)
+        return CloudFontCatalogResponse(
+            fonts=items,
+            full_enabled=True,
+            full_cached=True,
+            total_count=len(items),
+        )
 
     @application.post(
         '/api/v1/jobs/convert',

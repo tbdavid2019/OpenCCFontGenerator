@@ -475,6 +475,7 @@ python -m OpenCCFontGenerator \
   - `GET /healthz`：檢查 `otfccdump` / `otfccbuild` 與 OpenCC `1.4.2` 快取狀態
   - `GET /api/v1/capabilities`：查詢目前伺服器資源限制與並行佇列負載
   - `GET /api/v1/cloud-fonts`：查詢精選 Google Fonts（OFL）雲端字庫清單與伺服器快取狀態（含 JetBrains Mono、Fira Code、Source Code Pro、Noto Sans/Serif SC/TC、LXGW WenKai TC 等 20 款）
+  - `GET /api/v1/cloud-fonts/full`：按需載入完整 Google Fonts 目錄（1,900+ 款；**預設在 Web UI 不會自動呼叫**，僅在使用者點擊「載入完整字庫」時觸發，伺服器快取 7 天並限流；可設 `OPENCC_WEB_ENABLE_FULL_GOOGLE_FONTS=false` 完全停用）
   - `GET /api/v1/preview`：即時依 OpenCC 編譯詞表計算試轉預覽
   - `POST /api/v1/jobs/convert`：單一字型轉換（支援檔案上傳或 `source_cloud_font_id` / `fallback_cloud_font_id` / `source_cloud_weight`，含 TTC 索引、JSON 命名、`no_punc`、`force_vertical`、`kobo_mode`、`output_woff2`；API 預設 `no_punc=false`，Web UI 預設勾選）
   - `POST /api/v1/jobs/rotate90`：90° 直排旋轉（預設 `direction=ccw` 輸出 `_Rotated90CCW`，可選 `cw` 輸出 `_Rotated90`；支援 `source_cloud_font_id`）
@@ -524,6 +525,7 @@ docker compose --profile watchtower up -d --no-build
 - `OPENCC_WEB_MAX_QUEUED_JOBS`（預設 `20`）
 - `OPENCC_WEB_MIN_FREE_MB`（預設 `512`）
 - `OPENCC_WEB_RATE_LIMIT_PER_MIN`（預設 `12`，設為 `0` 可停用限流）
+- `OPENCC_WEB_ENABLE_FULL_GOOGLE_FONTS`（預設 `true`，允許使用者按需點擊載入完整 Google Fonts 目錄；Web UI 預設不會自動發出請求，伺服器端快取 7 天。設為 `false` 可完全關閉）
 - `OPENCC_WEB_TRUST_PROXY_HEADERS`（預設 `false`；若位於 Nginx / Caddy 後方，建議設為 `true` 並於 `OPENCC_WEB_TRUSTED_PROXIES` 填入反代 IP/CIDR 白名單，例如 `127.0.0.1/32,172.16.0.0/12`；留空時 fail-closed 不採信轉發標頭）
 - `OPENCC_WEB_CORS_ORIGINS`（預設 `*`；對外正式站建議限制為實際網域，如 `https://font.david888.com`）
 - `OPENCC_WEB_JOB_TTL_SECONDS`（預設 `7200`，即完成後保留 2 小時自動刪除任務檔）

@@ -642,6 +642,49 @@ html, body {
   font-weight: 700;
 }
 
+.cloud-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cloud-full-btn {
+  appearance: none;
+  border: 1px solid var(--border-control);
+  background: var(--bg-surface);
+  color: var(--ink-heading);
+  border-radius: 5px;
+  padding: 5px 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cloud-full-btn:hover:not(:disabled) {
+  border-color: var(--deep-blue);
+  background: var(--saffron-soft);
+}
+
+.cloud-full-btn.is-active {
+  background: var(--deep-blue);
+  border-color: var(--deep-blue);
+  color: #FFFEFA;
+}
+
+.cloud-full-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.cloud-font-status {
+  padding: 6px 20px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  background: var(--bg-subpanel);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
 #cloud-search {
   width: 180px;
   border: 1px solid var(--border-control);
@@ -1589,8 +1632,13 @@ html, body {
   .cloud-font-list {
     grid-template-columns: minmax(0, 1fr);
   }
+  .cloud-search-wrap {
+    width: 100%;
+  }
   #cloud-search {
     width: 100%;
+    flex: 1;
+    min-width: 0;
   }
   .field-box,
   .dropzone,
