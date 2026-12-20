@@ -25,7 +25,10 @@ All notable changes to OpenCC Font Generator will be documented here.
   - 修正 `_serialize_job_unlocked()` 讀取 `phase.txt` 的 TOCTOU 競態；重啟載入 `completed` 任務時檢查主輸出檔是否存在；公開錯誤訊息遮罩容器檔案系統路徑；`worker.py` 改以暫存檔原子更新 `phase.txt`。
   - `SlidingWindowRateLimiter` 將 IPv6 位址依 `/64` 前綴聚合，避免單一網段輪換 IPv6 擠掉其他使用者配額。
 
-#### Web 工作台視覺、UX、無障礙與 PWA 完善
+#### Web 工作台去冗餘精簡（`impeccable distill` / `clarify`）與視覺、UX、無障礙完善
+- **移除重複連結與贅詞（[index.html](src/OpenCCFontGenerator/web/static/index.html)、[styles.css](src/OpenCCFontGenerator/web/static/styles.css)、[app.js](src/OpenCCFontGenerator/web/static/app.js)）**：
+  - 刪除左側導覽列底部重複的 `OpenAPI /docs`、`ReDoc` 與頂欄重複的 `OpenAPI /docs` 按鈕，並移除 Footer 重複的 `OpenCC 1.4.2 · OpenType GSUB 字型轉換服務`；全站統一僅於 Footer 保留單一組 `OpenAPI`、`ReDoc`、`GitHub` 入口，頂欄右側僅顯示即時狀態膠囊。
+  - 精簡五種模式的標題／副標題、見本條 meta、表單標籤、選項文字、進階區摘要、`submit-hint` 與空狀態說明；`twp` 警告改為僅在選取 `twp` 時動態顯示，並於 `1320px` 以下將右側任務欄微調為 `340px` 改善窄桌面版面比例。
 - **[styles.css](src/OpenCCFontGenerator/web/static/styles.css)**：
   - 修復 `1024×768` 等捲動高度超過 `100vh` 的桌面視窗左側深藍導覽欄下方出現空缺的問題（改由 `.app-shell` 背景延展整頁高度）。
   - 修復 `.brand-sub` 換行孤字、`details summary` 手機版 `+` 符號間距、`.job-line.is-cancelled` 誤顯示綠色 100% 進度條；新增運行中斜紋動態進度條、`prefers-reduced-motion` 完整降級（保留狀態色）、`<= 1180px` 雙欄表單格線與 `<= 900px` `44px` 觸控目標高度。

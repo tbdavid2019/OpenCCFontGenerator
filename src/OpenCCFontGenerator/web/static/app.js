@@ -2,34 +2,34 @@ const STORAGE_KEY = 'opencc_font_jobs_v1';
 
 const MODE_META = {
   convert: {
-    heading: '單一字型簡繁轉換與 GSUB 規則編譯',
-    subtitle: '上傳來源字型並編譯詞彙級 OpenCC OpenType 查找表（支援備用字型補字、Kobo 與 WOFF2）',
+    heading: '單一字型轉換',
+    subtitle: '編譯 OpenCC 詞彙級簡繁規則',
     endpoint: '/api/v1/jobs/convert',
     submitLabel: '送出轉換任務',
   },
   rotate90: {
-    heading: '90° 直排字形旋轉工具',
-    subtitle: '將漢字與注音符號字形順/逆時針旋轉 90° 並鎖定統一字寬度量',
+    heading: '90° 直排旋轉',
+    subtitle: '旋轉漢字與注音字形，保留西文比例寬度',
     endpoint: '/api/v1/jobs/rotate90',
     submitLabel: '送出旋轉任務',
   },
   webfont: {
-    heading: 'Webfont WOFF2 與 CSS 樣式表打包',
-    subtitle: '將 TTF / OTF 壓縮為 WOFF2 並產生標準 @font-face fonts.css 壓縮包',
+    heading: 'Webfont 打包',
+    subtitle: '輸出 WOFF2 與 fonts.css 壓縮包',
     endpoint: '/api/v1/jobs/webfont',
-    submitLabel: '開始打包 Webfont',
+    submitLabel: '開始打包',
   },
   'static-family': {
-    heading: '靜態多字重字型家族批次建置',
-    subtitle: '一次上傳多個字重（或 ZIP 壓縮包），自動配對備用字型字重並輸出完整家族 ZIP',
+    heading: '靜態字型家族',
+    subtitle: '批次轉換多字重字型並打包 ZIP',
     endpoint: '/api/v1/jobs/static-family',
-    submitLabel: '批次編譯靜態家族',
+    submitLabel: '批次編譯家族',
   },
   'variable-family': {
-    heading: '可變字型（Variable Font）實例化家族',
-    subtitle: '依 wght 軸切出指定字重靜態實例，結合備用字型補全並編譯 OpenCC 規則',
+    heading: '可變字型家族',
+    subtitle: '切出指定字重並補字轉繁體',
     endpoint: '/api/v1/jobs/variable-family',
-    submitLabel: '實例化並編譯家族',
+    submitLabel: '實例化並編譯',
   },
 };
 
@@ -217,16 +217,12 @@ function syncConfigHints() {
   const configEl = form?.querySelector('[data-preview-config]');
   const hint = document.querySelector(`[data-config-hint="${state.activeMode}"]`);
   if (!configEl || !hint) return;
-  const val = configEl.value;
-  if (val === 'twp') {
-    hint.className = 'field-hint field-hint-warn';
-    hint.innerHTML = '注意：<code>twp</code> 會把原本繁體詞（如「文件→檔案」「支持→支援」）一併改寫，且部分字數變化詞可能導致選字游標錯位。若只需正確台灣字形，建議改選 <strong>s2tw</strong>。';
-  } else if (val === 's2tw') {
-    hint.className = 'field-hint';
-    hint.innerHTML = '目前為日常最推薦的 <strong>s2tw</strong>（僅調整字形，不改變詞彙與字數）。';
+  if (configEl.value === 'twp') {
+    hint.textContent = '注意：twp 也會改寫繁體詞（如文件→檔案、支持→支援），且部分詞字數會變動。';
+    hint.hidden = false;
   } else {
-    hint.className = 'field-hint';
-    hint.innerHTML = '日常閱讀簡繁混合內容建議選 <strong>s2tw</strong>，避免 <code>twp</code> 誤改正常繁體詞。';
+    hint.textContent = '';
+    hint.hidden = true;
   }
 }
 
@@ -410,19 +406,19 @@ async function refreshSpecimen() {
     const notice = document.createElement('div');
     notice.className = 'specimen-pair';
     const desc = state.activeMode === 'rotate90'
-      ? '模式說明：保留既有編碼表並將漢字／注音字形旋轉 90°，依字型 unitsPerEm 鎖定等寬正方形框'
-      : '模式說明：不修改 OpenType GSUB 轉換表，專注壓縮 WOFF2 並生成 @font-face fonts.css';
+      ? '保留原編碼，依 unitsPerEm 旋轉漢字／注音 90°'
+      : '壓縮為 WOFF2 並產生 fonts.css（不更動轉換表）';
     notice.textContent = desc;
     pairsEl.appendChild(notice);
     customInput.parentElement.hidden = true;
-    metaEl.textContent = state.activeMode === 'rotate90' ? '模式：90° 直排旋轉' : '模式：Webfont 打包';
+    metaEl.textContent = state.activeMode === 'rotate90' ? '90° 旋轉' : 'WOFF2 打包';
     return;
   }
 
   customInput.parentElement.hidden = false;
   customInput.placeholder = config === 't2s'
-    ? '輸入詞彙試轉（例如：軟體「你好」）'
-    : '輸入詞彙試轉（例如：软件“你好”）';
+    ? '試轉詞彙（如：軟體「你好」）'
+    : '試轉詞彙（如：软件“你好”）';
   const text = customInput.value.trim();
   const qs = new URLSearchParams({ config, no_punc: String(noPunc) });
   if (text) qs.set('text', text);
@@ -468,7 +464,7 @@ async function refreshSpecimen() {
       customOut.textContent = '';
     }
 
-    metaEl.textContent = `預覽：${config} · ${noPunc ? '不轉標點' : '轉換標點'} · 詞表試算`;
+    metaEl.textContent = `${config} · ${noPunc ? '不轉標點' : '轉標點'}`;
   } catch (err) {
     if (err?.name !== 'AbortError' && reqSeq === state.previewSeq) {
       metaEl.textContent = '預覽暫時離線';
@@ -1365,15 +1361,15 @@ function init() {
     try {
       await navigator.clipboard.writeText(text);
       btn.textContent = '已複製';
-      setTimeout(() => { btn.textContent = '複製 cURL'; }, 1500);
+      setTimeout(() => { btn.textContent = '複製'; }, 1500);
     } catch {
       const range = document.createRange();
       range.selectNodeContents(preEl);
       const sel = window.getSelection();
       sel?.removeAllRanges();
       sel?.addRange(range);
-      btn.textContent = '已選取，請按 Ctrl+C';
-      setTimeout(() => { btn.textContent = '複製 cURL'; }, 2500);
+      btn.textContent = '已選取，Ctrl+C';
+      setTimeout(() => { btn.textContent = '複製'; }, 2500);
     }
   });
 

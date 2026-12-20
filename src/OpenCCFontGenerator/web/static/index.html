@@ -123,18 +123,14 @@
       </nav>
 
       <div class="rail-footer">
-        <div class="rail-quota-title">服務資源配額</div>
+        <div class="rail-quota-title">服務配額</div>
         <dl class="quota-list">
           <div class="quota-row"><dt>單檔上限</dt><dd id="cap-max-file">-- MB</dd></div>
-          <div class="quota-row"><dt>單次總上傳</dt><dd id="cap-max-total">-- MB</dd></div>
-          <div class="quota-row"><dt>同時處理數</dt><dd id="cap-workers">--</dd></div>
+          <div class="quota-row"><dt>單次總量</dt><dd id="cap-max-total">-- MB</dd></div>
+          <div class="quota-row"><dt>同時處理</dt><dd id="cap-workers">--</dd></div>
           <div class="quota-row"><dt>送出上限</dt><dd id="cap-rate">--</dd></div>
-          <div class="quota-row"><dt>下載保留期</dt><dd id="cap-ttl">--</dd></div>
+          <div class="quota-row"><dt>檔案保留</dt><dd id="cap-ttl">--</dd></div>
         </dl>
-        <div class="rail-links">
-          <a href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
-          <a href="/redoc" target="_blank" rel="noopener">ReDoc</a>
-        </div>
       </div>
     </aside>
 
@@ -145,16 +141,12 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           </button>
           <div>
-            <h1 id="mode-heading" tabindex="-1">單一字型簡繁轉換與 GSUB 規則編譯</h1>
-            <p id="mode-subtitle" class="topbar-sub">上傳來源字型並編譯詞彙級 OpenCC OpenType 查找表</p>
+            <h1 id="mode-heading" tabindex="-1">單一字型轉換</h1>
+            <p id="mode-subtitle" class="topbar-sub">編譯 OpenCC 詞彙級簡繁規則</p>
           </div>
         </div>
         <div class="topbar-actions">
           <span id="health-pill" class="health-pill" role="status" aria-live="polite">檢查中…</span>
-          <a class="topbar-link" href="/docs" target="_blank" rel="noopener">
-            <span>OpenAPI /docs</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
-          </a>
         </div>
       </header>
 
@@ -163,10 +155,10 @@
         <div class="specimen-controls">
           <div class="specimen-test-wrap">
             <label for="specimen-custom-input" class="sr-only">即時詞彙試轉</label>
-            <input id="specimen-custom-input" type="text" maxlength="60" placeholder="輸入詞彙試轉（例如：软件“你好”）" autocomplete="off">
+            <input id="specimen-custom-input" type="text" maxlength="60" placeholder="試轉詞彙（如：软件“你好”）" autocomplete="off">
             <span id="specimen-custom-output" class="specimen-custom-output" aria-live="polite" hidden></span>
           </div>
-          <span id="specimen-meta" class="specimen-meta">預覽：s2t · 不轉標點 · 依詞表演算</span>
+          <span id="specimen-meta" class="specimen-meta" title="依 OpenCC 詞表演算，實際結果仍受字型缺字影響">s2t · 不轉標點</span>
         </div>
       </section>
 
@@ -177,8 +169,8 @@
             <div class="dropzone" data-drop="convert-source">
               <input id="convert-source-input" name="source_font" type="file" accept=".ttf,.otf,.ttc,.woff2" class="sr-only">
               <div class="dropzone-info">
-                <strong>來源字型檔（必填）</strong>
-                <p id="convert-source-label">拖曳或點擊選擇 .ttf / .otf / .ttc / .woff2（自動檢查並寫入 OpenType 轉換表）</p>
+                <strong>來源字型（必填）</strong>
+                <p id="convert-source-label">.ttf / .otf / .ttc / .woff2，可拖曳上傳</p>
               </div>
               <div class="dropzone-actions">
                 <label for="convert-source-input" class="btn-outline">選擇主字型</label>
@@ -188,53 +180,53 @@
 
             <div class="field-grid-2">
               <div class="field-box">
-                <label for="convert-config">OpenCC 轉換標準 (config)</label>
+                <label for="convert-config">轉換標準</label>
                 <select id="convert-config" name="config" data-preview-config>
-                  <option value="s2tw">s2tw：簡體轉台灣正體字形（日常推薦，只改字形不改詞）</option>
-                  <option value="s2t" selected>s2t：簡體轉通用繁體（OpenCC 預設標準）</option>
-                  <option value="twp">twp：繁體＋台灣慣用語（慎用：也會替換「文件→檔案」「支持→支援」）</option>
-                  <option value="s2hk">s2hk：簡體轉香港繁體字形</option>
+                  <option value="s2tw">s2tw：台灣正體字形（推薦，不改詞）</option>
+                  <option value="s2t" selected>s2t：通用繁體（OpenCC 預設）</option>
+                  <option value="twp">twp：台灣正體＋慣用語（慎用）</option>
+                  <option value="s2hk">s2hk：香港繁體字形</option>
                   <option value="t2s">t2s：繁體轉簡體</option>
                 </select>
-                <p class="field-hint" data-config-hint="convert">日常閱讀簡繁混合內容建議選 <strong>s2tw</strong>，避免 <code>twp</code> 誤改正常繁體詞或造成游標錯位。</p>
+                <p class="field-hint field-hint-warn" data-config-hint="convert" hidden></p>
               </div>
               <div class="field-box">
-                <label for="convert-font-name">自訂輸出字型家族名稱（選填）</label>
-                <input id="convert-font-name" name="font_name" type="text" maxlength="120" placeholder="留空則保留原字型名稱並標註 TC">
-                <p class="field-hint field-hint-warn" data-kobo-name-warn="convert" hidden>已勾選 Kobo 相容：非英數與中文名稱會被移除，建議改填英文名稱（如 MyReadingFont）。</p>
+                <label for="convert-font-name">自訂字型名稱（選填）</label>
+                <input id="convert-font-name" name="font_name" type="text" maxlength="120" placeholder="留空則保留原名並標註 TC">
+                <p class="field-hint field-hint-warn" data-kobo-name-warn="convert" hidden>Kobo 相容模式會移除中文名稱，建議改填英文。</p>
               </div>
             </div>
 
             <div class="field-box">
-              <span class="field-group-label">常用編譯選項</span>
+              <span class="field-group-label">編譯選項</span>
               <div class="toggle-grid">
                 <label class="toggle-chip">
                   <input type="checkbox" name="no_punc" value="true" checked data-preview-nopunc>
-                  <span>排除標點與非漢字轉換 (no_punc)</span>
+                  <span>不轉換標點與非漢字</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="force_vertical" value="true">
-                  <span>強制直排標點替換 (force_vertical)</span>
+                  <span>強制直排標點</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="output_woff2" value="true">
-                  <span>同時輸出 WOFF2 網頁字型 (output_woff2；主下載為 ZIP)</span>
+                  <span>同時輸出 WOFF2（ZIP）</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="kobo_mode" value="true" data-kobo-toggle="convert">
-                  <span>Kobo 相容純英數命名 (kobo_mode)</span>
+                  <span>Kobo 相容純英數命名</span>
                 </label>
               </div>
             </div>
 
             <details class="advanced-panel">
-              <summary>進階選項：備用字型補字（Fallback Font）、TTC 索引、版本與 JSON 命名</summary>
+              <summary>進階：備用字型補字、TTC、版本與 JSON</summary>
               <div class="advanced-body">
                 <div class="dropzone dropzone-compact" data-drop="convert-fallback">
                   <input id="convert-fallback-input" name="fallback_font" type="file" accept=".ttf,.otf,.ttc,.woff2" class="sr-only">
                   <div class="dropzone-info">
-                    <strong>備用字型檔（選填，fallback_font）</strong>
-                    <p id="convert-fallback-label">當來源字型缺少對應繁體/異體字形時，從備用字型抽字補齊</p>
+                    <strong>備用字型（選填）</strong>
+                    <p id="convert-fallback-label">缺字時從備用字型補齊</p>
                   </div>
                   <div class="dropzone-actions">
                     <label for="convert-fallback-input" class="btn-outline">選擇備用字型</label>
@@ -244,36 +236,35 @@
 
                 <div class="field-grid-2">
                   <div class="field-box">
-                    <label for="convert-merge-mode">補字合併模式 (merge_mode)</label>
+                    <label for="convert-merge-mode">補字合併模式</label>
                     <select id="convert-merge-mode" name="merge_mode" data-requires-fallback="convert-fallback">
-                      <option value="opencc">opencc：僅補轉換目標字（大型中文字型推薦，預設）</option>
-                      <option value="universal">universal：保留原字庫並補缺字（可能觸及 65,535 字上限）</option>
+                      <option value="opencc">opencc：僅補轉換目標字（預設）</option>
+                      <option value="universal">universal：保留原字庫並補缺字</option>
                     </select>
-                    <p class="field-hint" data-fallback-hint="convert-fallback">請先上傳「備用字型」後，補字合併與字集選項才會生效。</p>
+                    <p class="field-hint" data-fallback-hint="convert-fallback">需先選擇備用字型。</p>
                   </div>
                   <div class="field-box">
-                    <label for="convert-fill-charset">主動補字字集 (fill_charset)</label>
+                    <label for="convert-fill-charset">主動補字字集</label>
                     <select id="convert-fill-charset" name="fill_charset" data-requires-fallback="convert-fallback">
-                      <option value="none">none：不主動預補字集</option>
-                      <option value="hant-common">hant-common：補入常用繁中漢字字集</option>
-                      <option value="opencc-hant">opencc-hant：補入 OpenCC 漢字字集</option>
-                      <option value="han">han：補入完整內建漢字字集</option>
+                      <option value="none">none：不預補</option>
+                      <option value="hant-common">hant-common：內建漢字</option>
+                      <option value="opencc-hant">opencc-hant：內建漢字</option>
+                      <option value="han">han：內建漢字</option>
                     </select>
-                    <p class="field-hint">目前三個非 <code>none</code> 選項皆補入內建漢字清單，並於無備用字型時自動略過。</p>
                   </div>
                 </div>
 
                 <div class="field-grid-3">
                   <div class="field-box">
-                    <label for="convert-ttc-index">TTC 字型索引</label>
-                    <input id="convert-ttc-index" name="ttc_index" type="number" min="0" step="1" placeholder="僅 .ttc 需要，0 為第一款">
+                    <label for="convert-ttc-index">TTC 索引</label>
+                    <input id="convert-ttc-index" name="ttc_index" type="number" min="0" step="1" placeholder="僅 .ttc，0 起算">
                   </div>
                   <div class="field-box">
-                    <label for="convert-font-version">字型版本號 (font_version)</label>
-                    <input id="convert-font-version" name="font_version" type="number" min="0" max="32767.9" step="0.1" placeholder="留空保留原版本">
+                    <label for="convert-font-version">字型版本</label>
+                    <input id="convert-font-version" name="font_version" type="number" min="0" max="32767.9" step="0.1" placeholder="留空保留原版">
                   </div>
                   <div class="field-box">
-                    <label for="convert-name-json">名稱標頭 JSON（選填，上限 2 MB）</label>
+                    <label for="convert-name-json">名稱 JSON（上限 2 MB）</label>
                     <div class="inline-file-row">
                       <input id="convert-name-json" name="name_header_file" type="file" accept=".json">
                       <button type="button" id="clear-name-json-btn" class="btn-clear btn-sm" hidden>清除</button>
@@ -289,8 +280,8 @@
             <div class="dropzone" data-drop="rotate-source">
               <input id="rotate-source-input" name="source_font" type="file" accept=".ttf,.otf,.ttc" class="sr-only">
               <div class="dropzone-info">
-                <strong>來源字型檔（必填，.ttf / .otf / .ttc）</strong>
-                <p id="rotate-source-label">將漢字與注音字形旋轉 90° 並鎖定字寬度量，適用電子書直排渲染器</p>
+                <strong>來源字型（必填）</strong>
+                <p id="rotate-source-label">.ttf / .otf / .ttc，旋轉漢字與注音 90°</p>
               </div>
               <div class="dropzone-actions">
                 <label for="rotate-source-input" class="btn-outline">選擇字型</label>
@@ -302,26 +293,26 @@
               <div class="field-box">
                 <label for="rotate-direction">旋轉方向</label>
                 <select id="rotate-direction" name="direction">
-                  <option value="ccw">ccw：逆時針旋轉 90°（預設；輸出 _Rotated90CCW，適合閱讀器順時針轉橫）</option>
-                  <option value="cw">cw：順時針旋轉 90°（輸出 _Rotated90，適合閱讀器逆時針轉橫）</option>
+                  <option value="ccw">逆時針 90°（預設，閱讀器順時針轉橫）</option>
+                  <option value="cw">順時針 90°（閱讀器逆時針轉橫）</option>
                 </select>
               </div>
               <div class="field-box">
-                <label for="rotate-ttc-index">TTC 字型索引（選填）</label>
-                <input id="rotate-ttc-index" name="ttc_index" type="number" min="0" step="1" placeholder="僅 .ttc 檔案需要，0 為第一款">
+                <label for="rotate-ttc-index">TTC 索引（選填）</label>
+                <input id="rotate-ttc-index" name="ttc_index" type="number" min="0" step="1" placeholder="僅 .ttc，0 起算">
               </div>
             </div>
 
             <div class="field-box">
-              <span class="field-group-label">旋轉範圍與相容設定</span>
+              <span class="field-group-label">旋轉選項</span>
               <div class="toggle-grid">
                 <label class="toggle-chip">
                   <input type="checkbox" name="rotate_all" value="true">
-                  <span>旋轉全部字形（注意：英數標點也會變成全形方框）</span>
+                  <span>旋轉全部字形（英數變全形方框）</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="kobo_mode" value="true">
-                  <span>Kobo 相容純英數命名 (kobo_mode)</span>
+                  <span>Kobo 相容純英數命名</span>
                 </label>
               </div>
             </div>
@@ -332,8 +323,8 @@
             <div class="dropzone" data-drop="webfont-source">
               <input id="webfont-source-input" name="source_font" type="file" accept=".ttf,.otf" class="sr-only">
               <div class="dropzone-info">
-                <strong>來源字型檔（必填，.ttf / .otf）</strong>
-                <p id="webfont-source-label">壓縮為高壓縮率 .woff2 並自動產生含 @font-face 的 fonts.css，打包為 ZIP</p>
+                <strong>來源字型（必填）</strong>
+                <p id="webfont-source-label">.ttf / .otf，打包為 .woff2 + fonts.css（ZIP）</p>
               </div>
               <div class="dropzone-actions">
                 <label for="webfont-source-input" class="btn-outline">選擇字型</label>
@@ -342,9 +333,9 @@
             </div>
 
             <div class="field-box">
-              <label for="webfont-family">CSS @font-face font-family 名稱（選填）</label>
-              <input id="webfont-family" name="font_family" type="text" maxlength="120" placeholder="留空則使用檔案主檔名">
-              <p class="field-hint">產生的 <code>fonts.css</code> 固定寫入 <code>font-weight: normal; font-style: normal;</code>，粗體或斜體字型請視需求自行調整 CSS。</p>
+              <label for="webfont-family">CSS font-family（選填）</label>
+              <input id="webfont-family" name="font_family" type="text" maxlength="120" placeholder="留空使用主檔名">
+              <p class="field-hint"><code>fonts.css</code> 固定寫入 <code>font-weight: normal</code>，粗斜體請自行調整。</p>
             </div>
           </form>
 
@@ -353,8 +344,8 @@
             <div class="dropzone" data-drop="static-sources">
               <input id="static-sources-input" name="source_files" type="file" multiple accept=".ttf,.otf,.ttc,.woff2,.zip" class="sr-only">
               <div class="dropzone-info">
-                <strong>來源靜態多字重字型群（可複選檔案或上傳單一 .zip）</strong>
-                <p id="static-sources-label">支援 Regular / Medium / Bold 等多個字重同時批次編譯並打包為 ZIP</p>
+                <strong>來源多字重字型（必填）</strong>
+                <p id="static-sources-label">可複選檔案或上傳單一 .zip</p>
               </div>
               <div class="dropzone-actions">
                 <label for="static-sources-input" class="btn-outline">選擇多檔 / ZIP</label>
@@ -365,8 +356,8 @@
             <div class="dropzone dropzone-compact" data-drop="static-fallbacks">
               <input id="static-fallbacks-input" name="fallback_files" type="file" multiple accept=".ttf,.otf,.ttc,.woff2,.zip" class="sr-only">
               <div class="dropzone-info">
-                <strong>對應字重備用字型群（選填，可複選檔案或 .zip）</strong>
-                <p id="static-fallbacks-label">系統會依檔名中的字重（Thin~Black）自動配對每個來源字重進行補字</p>
+                <strong>備用字型群（選填）</strong>
+                <p id="static-fallbacks-label">依檔名字重（Thin–Black）自動配對</p>
               </div>
               <div class="dropzone-actions">
                 <label for="static-fallbacks-input" class="btn-outline">選擇備用字型群</label>
@@ -376,71 +367,69 @@
 
             <div class="field-grid-2">
               <div class="field-box">
-                <label for="static-config">OpenCC 轉換標準 (config)</label>
+                <label for="static-config">轉換標準</label>
                 <select id="static-config" name="config" data-preview-config>
-                  <option value="s2tw">s2tw：簡體轉台灣正體字形（日常推薦）</option>
-                  <option value="s2t" selected>s2t：簡體轉通用繁體（OpenCC 標準）</option>
-                  <option value="twp">twp：繁體＋台灣慣用語（慎用：可能誤改繁體詞）</option>
-                  <option value="s2hk">s2hk：簡體轉香港繁體</option>
+                  <option value="s2tw">s2tw：台灣正體字形（推薦，不改詞）</option>
+                  <option value="s2t" selected>s2t：通用繁體（OpenCC 預設）</option>
+                  <option value="twp">twp：台灣正體＋慣用語（慎用）</option>
+                  <option value="s2hk">s2hk：香港繁體字形</option>
                   <option value="t2s">t2s：繁體轉簡體</option>
                 </select>
-                <p class="field-hint" data-config-hint="static-family">日常建議 <strong>s2tw</strong>（僅調整字形，不改變詞彙與字數）。</p>
+                <p class="field-hint field-hint-warn" data-config-hint="static-family" hidden></p>
               </div>
               <div class="field-box">
-                <label for="static-family-prefix">統一輸出家族前綴名稱（選填）</label>
-                <input id="static-family-prefix" name="family_name_prefix" type="text" maxlength="100" placeholder="例如：888LXGW（會自動加上字重）">
-                <p class="field-hint field-hint-warn" data-kobo-name-warn="static-family" hidden>已勾選 Kobo 相容：非英數與中文前綴會被移除，建議改填英文名稱。</p>
+                <label for="static-family-prefix">家族名稱前綴（選填）</label>
+                <input id="static-family-prefix" name="family_name_prefix" type="text" maxlength="100" placeholder="如：888LXGW（自動加字重）">
+                <p class="field-hint field-hint-warn" data-kobo-name-warn="static-family" hidden>Kobo 相容模式會移除中文前綴。</p>
               </div>
             </div>
 
             <div class="field-box">
-              <span class="field-group-label">家族輸出選項</span>
+              <span class="field-group-label">輸出選項</span>
               <div class="toggle-grid">
                 <label class="toggle-chip">
                   <input type="checkbox" name="no_punc" value="true" checked data-preview-nopunc>
-                  <span>排除標點與非漢字轉換 (no_punc)</span>
+                  <span>不轉換標點與非漢字</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="force_vertical" value="true">
-                  <span>強制直排標點替換 (force_vertical)</span>
+                  <span>強制直排標點</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="output_woff2" value="true">
-                  <span>同時輸出 WOFF2 (output_woff2)</span>
+                  <span>同時輸出 WOFF2</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="kobo_mode" value="true" data-kobo-toggle="static-family">
-                  <span>Kobo 相容純英數命名 (kobo_mode)</span>
+                  <span>Kobo 相容純英數命名</span>
                 </label>
               </div>
             </div>
 
             <details class="advanced-panel">
-              <summary>進階選項：備用字型前綴篩選、補字模式與主動補字字集</summary>
+              <summary>進階：備用前綴、合併模式與補字字集</summary>
               <div class="advanced-body">
                 <div class="field-grid-3">
                   <div class="field-box">
-                    <label for="static-fallback-prefix">備用字型檔名前綴篩選</label>
-                    <input id="static-fallback-prefix" name="fallback_prefix" type="text" maxlength="80" placeholder="例如：NotoSansTC">
-                    <p class="field-hint">僅限英數與 <code>._-</code>；找不到的字重會改用 Regular 或第一款備用字型。</p>
+                    <label for="static-fallback-prefix">備用檔名前綴</label>
+                    <input id="static-fallback-prefix" name="fallback_prefix" type="text" maxlength="80" placeholder="如：NotoSansTC">
                   </div>
                   <div class="field-box">
-                    <label for="static-merge-mode">補字合併模式 (merge_mode)</label>
+                    <label for="static-merge-mode">補字合併模式</label>
                     <select id="static-merge-mode" name="merge_mode" data-requires-fallback="static-fallbacks">
-                      <option value="universal">universal：保留原字庫並補缺字（預設）</option>
-                      <option value="opencc">opencc：僅補轉換目標字（大型字型較安全）</option>
+                      <option value="universal">universal（預設）</option>
+                      <option value="opencc">opencc（大型字型）</option>
                     </select>
-                    <p class="field-hint" data-fallback-hint="static-fallbacks">請先上傳「對應字重備用字型群」後再調整補字設定。</p>
+                    <p class="field-hint" data-fallback-hint="static-fallbacks">需先選擇備用字型群。</p>
                   </div>
                   <div class="field-box">
-                    <label for="static-fill-charset">主動補字字集 (fill_charset)</label>
+                    <label for="static-fill-charset">主動補字字集</label>
                     <select id="static-fill-charset" name="fill_charset" data-requires-fallback="static-fallbacks">
                       <option value="hant-common">hant-common（預設）</option>
                       <option value="opencc-hant">opencc-hant</option>
                       <option value="han">han</option>
                       <option value="none">none</option>
                     </select>
-                    <p class="field-hint">無備用字型時會自動略過。</p>
                   </div>
                 </div>
               </div>
@@ -452,8 +441,8 @@
             <div class="dropzone" data-drop="vf-source">
               <input id="vf-source-input" name="source_font" type="file" accept=".ttf,.otf" class="sr-only">
               <div class="dropzone-info">
-                <strong>可變字型主檔（必填；需為可調粗細的 Variable Font，含 wght 軸）</strong>
-                <p id="vf-source-label">將依所選字重切出靜態實例後進行 OpenCC 編譯與缺字合併</p>
+                <strong>可變字型主檔（必填）</strong>
+                <p id="vf-source-label">需含 wght 變體軸（.ttf / .otf）</p>
               </div>
               <div class="dropzone-actions">
                 <label for="vf-source-input" class="btn-outline">選擇可變字型</label>
@@ -464,8 +453,8 @@
             <div class="dropzone dropzone-compact" data-drop="vf-fallbacks">
               <input id="vf-fallbacks-input" name="fallback_files" type="file" multiple accept=".ttf,.otf,.zip" class="sr-only">
               <div class="dropzone-info">
-                <strong>備用字重字型群（必填，可複選檔案或 .zip）</strong>
-                <p id="vf-fallbacks-label">檔名必須完全符合「前綴-字重.ttf/.otf」（例如 NotoSansTC-Regular.ttf、NotoSansTC-Bold.ttf），每個勾選字重都要有對應檔案</p>
+                <strong>備用字重字型群（必填）</strong>
+                <p id="vf-fallbacks-label">檔名須符合「前綴-字重.ttf/.otf」（如 NotoSansTC-Regular.ttf）</p>
               </div>
               <div class="dropzone-actions">
                 <label for="vf-fallbacks-input" class="btn-outline">選擇備用字型群</label>
@@ -475,33 +464,32 @@
 
             <div class="field-grid-3">
               <div class="field-box">
-                <label for="vf-config">OpenCC 轉換標準 (config)</label>
+                <label for="vf-config">轉換標準</label>
                 <select id="vf-config" name="config" data-preview-config>
-                  <option value="s2tw">s2tw：簡體轉台灣正體（推薦）</option>
-                  <option value="s2t" selected>s2t：簡體轉通用繁體</option>
-                  <option value="twp">twp：繁體＋台灣慣用語（慎用）</option>
-                  <option value="s2hk">s2hk：簡體轉香港繁體</option>
+                  <option value="s2tw">s2tw：台灣正體（推薦）</option>
+                  <option value="s2t" selected>s2t：通用繁體</option>
+                  <option value="twp">twp：台灣慣用語（慎用）</option>
+                  <option value="s2hk">s2hk：香港繁體</option>
                   <option value="t2s">t2s：繁體轉簡體</option>
                 </select>
-                <p class="field-hint" data-config-hint="variable-family">日常建議 <strong>s2tw</strong>。</p>
+                <p class="field-hint field-hint-warn" data-config-hint="variable-family" hidden></p>
               </div>
               <div class="field-box">
-                <label for="vf-fallback-prefix">備用字型檔名前綴</label>
-                <input id="vf-fallback-prefix" name="fallback_prefix" type="text" maxlength="80" value="NotoSansTC" placeholder="例如：NotoSansTC">
-                <p class="field-hint">區分大小寫，僅限英數與 <code>._-</code>。</p>
+                <label for="vf-fallback-prefix">備用檔名前綴</label>
+                <input id="vf-fallback-prefix" name="fallback_prefix" type="text" maxlength="80" value="NotoSansTC" placeholder="NotoSansTC">
               </div>
               <div class="field-box">
-                <label for="vf-family-prefix">輸出家族名稱前綴（選填）</label>
-                <input id="vf-family-prefix" name="family_name_prefix" type="text" maxlength="100" placeholder="例如：888SansTC">
-                <p class="field-hint field-hint-warn" data-kobo-name-warn="variable-family" hidden>已勾選 Kobo 相容：非英數前綴會被移除。</p>
+                <label for="vf-family-prefix">家族名稱前綴（選填）</label>
+                <input id="vf-family-prefix" name="family_name_prefix" type="text" maxlength="100" placeholder="如：888SansTC">
+                <p class="field-hint field-hint-warn" data-kobo-name-warn="variable-family" hidden>Kobo 相容會移除中文前綴。</p>
               </div>
             </div>
 
             <div class="field-box">
               <div class="field-group-header">
-                <span class="field-group-label">要產出的目標字重（未勾選表示依字型支援範圍產生全部標準字重）</span>
+                <span class="field-group-label">目標字重（未勾選＝範圍內全部）</span>
                 <div class="preset-actions">
-                  <button type="button" class="text-btn btn-preset" data-weight-preset="common">常用 (400/700)</button>
+                  <button type="button" class="text-btn btn-preset" data-weight-preset="common">常用</button>
                   <button type="button" class="text-btn btn-preset" data-weight-preset="all">全選</button>
                   <button type="button" class="text-btn btn-preset" data-weight-preset="none">清除</button>
                 </div>
@@ -523,36 +511,36 @@
               <div class="toggle-grid">
                 <label class="toggle-chip">
                   <input type="checkbox" name="no_punc" value="true" checked data-preview-nopunc>
-                  <span>排除標點與非漢字轉換 (no_punc)</span>
+                  <span>不轉換標點與非漢字</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="force_vertical" value="true">
-                  <span>強制直排標點替換 (force_vertical)</span>
+                  <span>強制直排標點</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="output_woff2" value="true">
-                  <span>同時輸出 WOFF2 (output_woff2)</span>
+                  <span>同時輸出 WOFF2</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" name="kobo_mode" value="true" data-kobo-toggle="variable-family">
-                  <span>Kobo 相容純英數命名 (kobo_mode)</span>
+                  <span>Kobo 相容純英數命名</span>
                 </label>
               </div>
             </div>
 
             <details class="advanced-panel">
-              <summary>進階選項：補字合併模式與主動補字字集</summary>
+              <summary>進階：合併模式與補字字集</summary>
               <div class="advanced-body">
                 <div class="field-grid-2">
                   <div class="field-box">
-                    <label for="vf-merge-mode">補字合併模式 (merge_mode)</label>
+                    <label for="vf-merge-mode">補字合併模式</label>
                     <select id="vf-merge-mode" name="merge_mode">
-                      <option value="universal">universal：保留原字庫並補缺字（預設）</option>
-                      <option value="opencc">opencc：僅補轉換目標字（大型字型較安全）</option>
+                      <option value="universal">universal（預設）</option>
+                      <option value="opencc">opencc（大型字型）</option>
                     </select>
                   </div>
                   <div class="field-box">
-                    <label for="vf-fill-charset">主動補字字集 (fill_charset)</label>
+                    <label for="vf-fill-charset">主動補字字集</label>
                     <select id="vf-fill-charset" name="fill_charset">
                       <option value="hant-common">hant-common（預設）</option>
                       <option value="opencc-hant">opencc-hant</option>
@@ -566,10 +554,10 @@
           </form>
 
           <details class="api-snippet-box">
-            <summary>開發者專用：檢視與複製對應 REST API cURL 指令</summary>
+            <summary>REST API（cURL）</summary>
             <div class="snippet-inner">
               <pre id="curl-preview"></pre>
-              <button type="button" id="copy-curl-btn" class="btn-outline btn-sm">複製 cURL</button>
+              <button type="button" id="copy-curl-btn" class="btn-outline btn-sm">複製</button>
             </div>
           </details>
 
@@ -584,21 +572,21 @@
                 </div>
                 <div class="hairline-track" role="progressbar" aria-label="檔案上傳進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="upload-progressbar"><div id="upload-progress-fill" class="hairline-fill"></div></div>
               </div>
-              <span id="submit-hint">提交後將於伺服器背景排隊處理，檔案保留期見左側「下載保留期」；任務清單僅保存在此瀏覽器（最多 30 筆）。</span>
+              <span id="submit-hint">清單僅存於此瀏覽器（上限 30 筆）；檔案保留期見左側。</span>
             </div>
             <button type="button" id="submit-btn" class="btn-primary">送出轉換任務</button>
           </div>
         </main>
 
-        <aside class="queue-pane" aria-label="背景任務佇列與編譯紀錄">
+        <aside class="queue-pane" aria-label="背景任務佇列">
           <div class="queue-header">
-            <h2>任務佇列與編譯紀錄</h2>
-            <button type="button" id="clear-history-btn" class="text-btn" title="僅清除此瀏覽器上的已完成／失敗紀錄，不會刪除伺服器上的檔案">清除本機清單</button>
+            <h2>任務佇列</h2>
+            <button type="button" id="clear-history-btn" class="text-btn" title="僅清除此瀏覽器紀錄，不會刪除伺服器檔案">清除清單</button>
           </div>
 
           <div id="queue-empty" class="queue-empty">
-            <div class="empty-title">目前尚無本機任務紀錄</div>
-            <p>大型中文字型轉換約需 15 至 60 秒。送出後此處會即時顯示排隊順序、階段進度、執行日誌與下載連結（重新整理頁面仍可找回，更換裝置則需記下任務 ID）。</p>
+            <div class="empty-title">尚無任務紀錄</div>
+            <p>大型中文字型約需 15–60 秒，送出後顯示進度、日誌與下載連結。</p>
           </div>
 
           <div id="job-list" class="job-list" aria-live="polite"></div>
@@ -612,11 +600,9 @@
             <span><strong>david888.com</strong> 技術提供</span>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
           </a>
-          <span class="footer-sep" aria-hidden="true">·</span>
-          <span class="footer-note">OpenCC 1.4.2 · OpenType GSUB 字型轉換服務</span>
         </div>
         <div class="site-footer-links">
-          <a href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
+          <a href="/docs" target="_blank" rel="noopener">OpenAPI</a>
           <a href="/redoc" target="_blank" rel="noopener">ReDoc</a>
           <a href="https://github.com/tbdavid2019/OpenCCFontGenerator" target="_blank" rel="noopener noreferrer">GitHub</a>
         </div>

@@ -278,29 +278,6 @@ html, body {
   color: var(--ink-rail);
 }
 
-.rail-links {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-rail);
-  display: flex;
-  gap: 14px;
-}
-
-.rail-links a {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 28px;
-  color: var(--saffron);
-  text-decoration: none;
-  font-size: 12px;
-  font-family: var(--font-mono);
-}
-
-.rail-links a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 /* Main Column */
 .main-column {
   display: flex;
@@ -374,26 +351,6 @@ html, body {
   background: var(--state-err-bg);
   border-color: var(--state-err-border);
   color: var(--state-err);
-}
-
-.topbar-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-block-size: 30px;
-  padding: 6px 10px;
-  border: 1px solid var(--border-control);
-  border-radius: 5px;
-  color: var(--deep-blue);
-  text-decoration: none;
-  font-size: 12.5px;
-  font-weight: 600;
-  transition: border-color 150ms ease, background-color 150ms ease;
-}
-
-.topbar-link:hover {
-  border-color: var(--deep-blue);
-  background: var(--saffron-soft);
 }
 
 /* Signature Live OpenCC Specimen Strip */
@@ -488,7 +445,7 @@ html, body {
 /* Split Workspace */
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   flex: 1;
   min-height: 0;
 }
@@ -1328,14 +1285,6 @@ html, body {
   letter-spacing: 0.02em;
 }
 
-.footer-sep {
-  color: var(--border-control);
-}
-
-.footer-note {
-  color: var(--ink-secondary);
-}
-
 .site-footer-links {
   display: flex;
   flex-wrap: wrap;
@@ -1357,6 +1306,12 @@ html, body {
 .site-footer-links a:hover {
   color: var(--clay);
   text-decoration: underline;
+}
+
+@media (max-width: 1320px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
 }
 
 @media (max-width: 1180px) {
@@ -1427,9 +1382,6 @@ html, body {
   .site-footer {
     padding-left: 16px;
     padding-right: 16px;
-  }
-  .footer-sep {
-    display: none;
   }
   .site-footer-brand {
     gap: 6px 10px;
