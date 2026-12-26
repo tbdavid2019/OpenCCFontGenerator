@@ -1739,11 +1739,44 @@ function init() {
   });
 
   document.querySelectorAll('.mode-form').forEach((form) => {
+    let imeComposing = false;
+    let lastCompositionEndAt = -Infinity;
+    let blockSubmitUntil = -Infinity;
+
+    const isImeActive = (event) => {
+      if (imeComposing) return true;
+      if (event && (event.isComposing || event.keyCode === 229 || event.which === 229 || event.key === 'Process')) return true;
+      const elapsed = Date.now() - lastCompositionEndAt;
+      return elapsed >= 0 && elapsed < 120;
+    };
+
+    form.addEventListener('compositionstart', () => {
+      imeComposing = true;
+      blockSubmitUntil = -Infinity;
+    });
+    form.addEventListener('compositionend', () => {
+      imeComposing = false;
+      lastCompositionEndAt = Date.now();
+    });
+    form.addEventListener('focusout', () => {
+      imeComposing = false;
+    });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
+      const now = Date.now();
+      if (imeComposing || now < blockSubmitUntil || (now - lastCompositionEndAt >= 0 && now - lastCompositionEndAt < 120)) {
+        blockSubmitUntil = -Infinity;
+        return;
+      }
+      blockSubmitUntil = -Infinity;
       submitActiveJob();
     });
     form.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && isImeActive(event)) {
+        event.preventDefault();
+        blockSubmitUntil = Date.now() + 120;
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
         submitActiveJob();
